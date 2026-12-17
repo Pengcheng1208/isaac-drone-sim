@@ -96,7 +96,7 @@ When `estimation.mode: truth` and no state provider is injected, this field is `
 
 | Field | Meaning |
 |---|---|
-| `kind` / `mode` / `used_by_controller` | Estimator type (only `passthrough` for now), mode (`shadow`, `closed_loop`, or `injected` for an injected provider), and whether the controller used this state |
+| `kind` / `mode` / `used_by_controller` | Estimator type (`passthrough` appears only in tests and older logs), mode (`shadow`, `closed_loop`, or `injected` for an injected provider), and whether the controller used this state |
 | `state` | Estimated state at the end of the step (`time_s`, `position_w`, `quaternion_wxyz`, `linear_velocity_w`, `angular_velocity_b`), at the same time as `post_step_state` |
 | `error` | **Estimation error = ground truth − estimate**: `position_w_m`, `velocity_w_m_s`, `angular_velocity_b_rad_s` and their norms; the attitude error is split into the rotation vector `attitude_error_rad` (Log(R_estᵀ R_true)), its angle `attitude_error_angle_rad`, the tilt error `tilt_error_rad` (the angle between the two body Z axes), and the yaw error `yaw_error_rad` |
 | `control_error` | **Control error = reference − estimate**: `position_w_m`, `velocity_w_m_s` and their norms; the reference is the target held in this step |

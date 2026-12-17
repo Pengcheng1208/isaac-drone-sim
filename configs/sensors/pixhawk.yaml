@@ -79,5 +79,5 @@ sensors:                        # 由每个物理步的真值合成传感器读�
     decay_factor: null          # rtk 0.9 / standard 0.99；平稳误差 σ/√(1−decay²)（rtk 0.023 m，standard 2.5 m），时间常数 −dt/ln(decay)
 
 estimation:                     # 控制器用哪个状态
-  mode: truth                   # truth：仿真真值（默认，行为不变）；shadow：估计器在线运行并记录，控制器仍用真值；closed_loop：控制器用估计值
-  kind: passthrough             # 目前只有 passthrough（直接返回真值，用于验证链路）；滤波器留待下一阶段
+  mode: truth                   # 当前只支持仿真真值反馈，传感器仍独立采样
+  kind: null                    # 真值模式不使用估计器

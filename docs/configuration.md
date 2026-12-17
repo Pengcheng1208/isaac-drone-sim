@@ -51,7 +51,7 @@ The full config after overrides is written to `config.json` in the run directory
 | `model_mismatch` | Ratio of the plant's actual value to the controller's nominal value: `mass_ratio`, `inertia_ratio`, `thrust_coefficient_ratio`, `reaction_torque_ratio`; all 1 means no mismatch, and the default is all 1 (off) |
 | `scene` / `logging` | Ground and lighting; log directory, the experiment name `run_name` used in the run directory name (`null` = the YAML file name), logging interval, flush interval |
 | `sensors` (optional) | IMU, magnetometer, barometer, and GPS readings synthesized from ground truth, with their error models (see below); when omitted, the default section in `configs/arl_robot_1.yaml` is used (all on). Turning sensors on or off does not change the flight result |
-| `estimation` (optional) | Which state the controller uses: `mode` is `truth` (default, ground truth), `shadow` (the estimator runs online and is recorded, while the controller still uses ground truth), or `closed_loop` (the controller uses the estimate); `kind` currently only has `passthrough` (returns ground truth directly, used to check the pipeline), and the filter is left for the next stage |
+| `estimation` (optional) | Use `mode: truth` and `kind: null`. Legacy truth configurations may still name an unused passthrough. Shadow and closed-loop estimation require a registered sensor filter. No such filter ships yet. |
 
 `vehicle.launch.spin_up_s`: during spin-up, the reference stays at the start point and the motor command is multiplied by a smooth 0→1 envelope, and the trajectory starts only when spin-up ends. For ground takeoff this value must be > 0. For ground takeoff, the trajectory is anchored to the backend ground truth (the physical placement position); for an airborne start, it is anchored to the state the controller sees (which can be the estimator output).
 
@@ -108,11 +108,8 @@ General rules:
 | `gps` | `gpsSensor`: `profile` is `rtk` or `standard`. For the four numeric items (`horizontal_accuracy_m`, `vertical_accuracy_m`, `velocity_accuracy_m_s`, `decay_factor`), `null` uses the profile value and a number overrides it. The position error on each axis is e(k) = decay·e(k−1) + σ·w, and the velocity error is white noise; the output is the local ENU position/velocity of the antenna |
 
 ```bash
-# Switch only to the standard GPS profile and run the estimator in shadow mode (the controller still uses ground truth)
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml \
-    --set sensors.gps.profile=standard --set estimation.mode=shadow
-# Close the loop on the estimate (only passthrough exists for now, so the result should be exactly the same as truth)
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml --set estimation.mode=closed_loop
+# Record the standard GPS profile while flying on truth
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml --set sensors.gps.profile=standard
 # Turn off the sensors (the flight result does not change; the readings are just not recorded)
 python -m isaac_drone run --visualizer none --livestream 0 --set sensors.enabled=false
 ```

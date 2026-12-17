@@ -1,0 +1,288 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1280" width="1920" height="1280" role="img"><title>四旋翼飞控与仿真实验架构 · Version 6</title><desc>轨迹参考经位置 PID、姿态参考及几何控制生成总推力与力矩，经分配与电机送入 PhysX。控制器直接读取仿真真值。传感器独立记录，估计器尚未接入。</desc>
+<rect x="0" y="0" width="1920" height="1280" fill="#FFFFFF" stroke="none" stroke-width="1.8" rx="0" stroke-dasharray="none"/>
+<text x="66" y="53" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="19" letter-spacing="2" text-anchor="start">ISAAC DRONE SIM     /     VERSION 6                                    </text>
+<text x="64" y="116" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="49" letter-spacing="0" text-anchor="start">四旋翼飞控与仿真实验架构</text>
+<text x="1856" y="54" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="19" letter-spacing="1.35" text-anchor="end">ARL-ROBOT-1    /    ISAAC LAB  ·  PHYSX</text>
+<path d="M1113 104h40" stroke="#195CC1" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1153 104) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1167" y="112" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="start">控制指令</text>
+<path d="M1306 104h40" stroke="#007C73" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1346 104) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#007C73" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1360" y="112" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="start">状态与测量</text>
+<path d="M1520 104h40" stroke="#A35814" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1560 104) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#A35814" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1574" y="112" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="start">可选扰动</text>
+<path d="M1714 104h40" stroke="#65778E" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
+<g transform="translate(1754 104) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#65778E" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1768" y="112" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="start">预留接口</text>
+<path d="M64 146H1856" stroke="#CBD9E6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g id="configuration" transform="translate(0 0) scale(1)">
+<rect x="64" y="174" width="1326" height="116" fill="#F3F7FB" stroke="none" stroke-width="1.8" rx="13" stroke-dasharray="none"/>
+<g transform="translate(121 232) scale(1)">
+<path d="M-25 -18 h50" stroke="#195CC1" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="7" cy="-18" rx="5.5" ry="5.5" stroke="#195CC1" stroke-width="3" fill="#FFFFFF"/>
+<path d="M-25 0 h50" stroke="#195CC1" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="-11" cy="0" rx="5.5" ry="5.5" stroke="#195CC1" stroke-width="3" fill="#FFFFFF"/>
+<path d="M-25 18 h50" stroke="#195CC1" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="15" cy="18" rx="5.5" ry="5.5" stroke="#195CC1" stroke-width="3" fill="#FFFFFF"/>
+</g>
+<text x="169" y="224" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="start">实验配置</text>
+<text x="169" y="261" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">YAML 参数与命令行覆盖</text>
+<g transform="translate(541 232) scale(1)">
+<rect x="-25" y="-25" width="12" height="12" fill="#195CC1" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="-25" y="-6" width="12" height="12" fill="#195CC1" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="-25" y="13" width="12" height="12" fill="#195CC1" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="-6" y="-25" width="12" height="12" fill="#FFFFFF" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="-6" y="-6" width="12" height="12" fill="#195CC1" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="-6" y="13" width="12" height="12" fill="#FFFFFF" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="13" y="-25" width="12" height="12" fill="#FFFFFF" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="13" y="-6" width="12" height="12" fill="#FFFFFF" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+<rect x="13" y="13" width="12" height="12" fill="#195CC1" stroke="#195CC1" stroke-width="2" rx="2" stroke-dasharray="none"/>
+</g>
+<text x="589" y="224" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="start">单次运行或批量扫描</text>
+<text x="589" y="261" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">变量组合、种子与断点续跑</text>
+<g transform="translate(1012 232) scale(1)">
+<path d="M-23 -23h32l14 14v34h-46z M9 -23v14h14 M-12 -2h20 M-12 7h24 M-12 16h17" stroke="#195CC1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1060" y="224" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="start">实验调度</text>
+<text x="1060" y="261" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">加载场景并同步各模块</text>
+<path d="M431 232 H467" stroke="#485F76" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(467 232) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#485F76" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M896 232 H932" stroke="#485F76" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(932 232) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#485F76" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<rect x="1420" y="174" width="436" height="116" fill="#FFF5E8" stroke="#EACDA6" stroke-width="1.5" rx="13" stroke-dasharray="none"/>
+<g transform="translate(1475 236) scale(1)">
+<path d="M-28 -11h34a10 10 0 1 0 -10 -10M-28 0h46a8 8 0 1 0 -7 -11M-22 11h22a9 9 0 1 1 -9 9" stroke="#A35814" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1528" y="224" fill="#A35814" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="start">环境扰动</text>
+<text x="1528" y="261" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">OU 外力与力矩，默认关闭</text>
+</g>
+<g id="flight-loop" transform="translate(0 0) scale(1)">
+<text x="64" y="351" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="31" letter-spacing="0" text-anchor="start">飞控闭环</text>
+<text x="231" y="350" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="start">默认每 2 个物理步更新一次控制指令，其余时间保持上次指令</text>
+<path d="M1638 290V385" stroke="#A35814" stroke-width="3.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1638 385) rotate(90)">
+<path d="M-11 -7L0 0L-11 7" stroke="#A35814" stroke-width="3.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<rect x="64" y="390" width="248" height="282" fill="#FBFDFF" stroke="#CBD9E6" stroke-width="1.8" rx="15" stroke-dasharray="none"/>
+<g transform="translate(188 498) scale(1)">
+<ellipse cx="0" cy="47" rx="68" ry="17" stroke="#CBD9E6" stroke-width="1.5" fill="#F0F6FF"/>
+<path d="M0 -80V65" stroke="#65778E" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+<path d="M-63 -59v111" stroke="#CBD9E6" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<path d="M63 -59v111" stroke="#CBD9E6" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+<path d="M-63.0 50.0 L-62.8 48.1 L-62.0 46.2 L-60.9 44.4 L-59.2 42.5 L-57.1 40.7 L-54.6 39.0 L-51.6 37.3 L-48.3 35.6 L-44.5 34.1 L-40.5 32.6 L-36.1 31.2 L-31.5 29.9 L-26.6 28.7 L-21.5 27.7 L-16.3 26.7 L-10.9 25.8 L-5.5 25.0 L0.0 24.4 L5.5 23.9 L10.9 23.5 L16.3 23.1 L21.5 22.9 L26.6 22.9 L31.5 22.9 L36.1 23.0 L40.5 23.2 L44.5 23.5 L48.3 23.9 L51.6 24.3 L54.6 24.8 L57.1 25.4 L59.2 26.0 L60.9 26.7 L62.0 27.4 L62.8 28.1 L63.0 28.8 L62.8 29.5 L62.0 30.2 L60.9 30.9 L59.2 31.6 L57.1 32.2 L54.6 32.8 L51.6 33.3 L48.3 33.7 L44.5 34.1 L40.5 34.4 L36.1 34.6 L31.5 34.7 L26.6 34.7 L21.5 34.7 L16.3 34.5 L10.9 34.1 L5.5 33.7 L0.0 33.2 L-5.5 32.6 L-10.9 31.8 L-16.3 30.9 L-21.5 29.9 L-26.6 28.9 L-31.5 27.7 L-36.1 26.4 L-40.5 25.0 L-44.5 23.5 L-48.3 22.0 L-51.6 20.3 L-54.6 18.6 L-57.1 16.9 L-59.2 15.1 L-60.9 13.2 L-62.0 11.4 L-62.8 9.5 L-63.0 7.6 L-62.8 5.7 L-62.0 3.8 L-60.9 2.0 L-59.2 0.1 L-57.1 -1.7 L-54.6 -3.4 L-51.6 -5.1 L-48.3 -6.8 L-44.5 -8.3 L-40.5 -9.8 L-36.1 -11.2 L-31.5 -12.5 L-26.6 -13.7 L-21.5 -14.7 L-16.3 -15.7 L-10.9 -16.6 L-5.5 -17.4 L-0.0 -18.0 L5.5 -18.5 L10.9 -18.9 L16.3 -19.3 L21.5 -19.5 L26.6 -19.5 L31.5 -19.5 L36.1 -19.4 L40.5 -19.2 L44.5 -18.9 L48.3 -18.5 L51.6 -18.1 L54.6 -17.6 L57.1 -17.0 L59.2 -16.4 L60.9 -15.7 L62.0 -15.0 L62.8 -14.3 L63.0 -13.6 L62.8 -12.9 L62.0 -12.2 L60.9 -11.5 L59.2 -10.8 L57.1 -10.2 L54.6 -9.6 L51.6 -9.1 L48.3 -8.7 L44.5 -8.3 L40.5 -8.0 L36.1 -7.8 L31.5 -7.7 L26.6 -7.7 L21.5 -7.7 L16.3 -7.9 L10.9 -8.3 L5.5 -8.7 L0.0 -9.2 L-5.5 -9.8 L-10.9 -10.6 L-16.3 -11.5 L-21.5 -12.5 L-26.6 -13.5 L-31.5 -14.7 L-36.1 -16.0 L-40.5 -17.4 L-44.5 -18.9 L-48.3 -20.4 L-51.6 -22.1 L-54.6 -23.8 L-57.1 -25.5 L-59.2 -27.3 L-60.9 -29.2 L-62.0 -31.0 L-62.8 -32.9 L-63.0 -34.8 L-62.8 -36.7 L-62.0 -38.6 L-60.9 -40.4 L-59.2 -42.3 L-57.1 -44.1 L-54.6 -45.8 L-51.6 -47.5 L-48.3 -49.2 L-44.5 -50.7 L-40.5 -52.2 L-36.1 -53.6 L-31.5 -54.9 L-26.6 -56.1 L-21.5 -57.1 L-16.3 -58.1 L-10.9 -59.0 L-5.5 -59.8 L-0.0 -60.4 L5.5 -60.9 L10.9 -61.3 L16.3 -61.7 L21.5 -61.9 L26.6 -61.9 L31.5 -61.9 L36.1 -61.8 L40.5 -61.6 L44.5 -61.3 L48.3 -60.9 L51.6 -60.5 L54.6 -60.0 L57.1 -59.4 L59.2 -58.8 L60.9 -58.1 L62.0 -57.4 L62.8 -56.7 L63.0 -56.0 " stroke="#195CC1" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="-63" cy="50" rx="6" ry="6" stroke="#195CC1" stroke-width="3" fill="#FFFFFF"/>
+<ellipse cx="63" cy="-56" rx="7" ry="7" stroke="#FFFFFF" stroke-width="2" fill="#195CC1"/>
+<path d="M-4 -75L0 -82L4 -75" stroke="#65778E" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="188" y="602" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="28" letter-spacing="0" text-anchor="middle">轨迹参考</text>
+<text x="188" y="640" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="middle">悬停或螺旋任务</text>
+<rect x="366" y="390" width="713" height="282" fill="#F0F6FF" stroke="#AEC9EE" stroke-width="1.8" rx="15" stroke-dasharray="none"/>
+<text x="394" y="435" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="start">分层控制器</text>
+<text x="558" y="435" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="23" letter-spacing="0" text-anchor="start">100 Hz</text>
+<rect x="788" y="406" width="265" height="42" fill="#F8FBFF" stroke="#93A6BA" stroke-width="1.7" rx="9" stroke-dasharray="7 5"/>
+<text x="920" y="435" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="20" letter-spacing="0" text-anchor="middle">整机控制接口  ·  预留</text>
+<rect x="390" y="473" width="195" height="136" fill="#FFFFFF" stroke="#B7D1EF" stroke-width="1.8" rx="10" stroke-dasharray="none"/>
+<text x="487.5" y="513" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="24" letter-spacing="0" text-anchor="middle">位置 PID</text>
+<text x="487.5" y="551" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="19.5" letter-spacing="0" text-anchor="middle">位置与速度误差</text>
+<text x="487.5" y="584" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="20" letter-spacing="0" text-anchor="middle">期望推力向量</text>
+<rect x="625" y="473" width="195" height="136" fill="#FFFFFF" stroke="#B7D1EF" stroke-width="1.8" rx="10" stroke-dasharray="none"/>
+<text x="722.5" y="513" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="24" letter-spacing="0" text-anchor="middle">姿态参考</text>
+<text x="722.5" y="551" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="19.5" letter-spacing="0" text-anchor="middle">推力方向与航向</text>
+<text x="722.5" y="584" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="20" letter-spacing="0" text-anchor="middle">目标姿态、总推力</text>
+<rect x="860" y="473" width="195" height="136" fill="#FFFFFF" stroke="#B7D1EF" stroke-width="1.8" rx="10" stroke-dasharray="none"/>
+<text x="957.5" y="513" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="24" letter-spacing="0" text-anchor="middle">几何姿态控制</text>
+<text x="957.5" y="551" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="19.5" letter-spacing="0" text-anchor="middle">SO(3) 姿态误差</text>
+<text x="957.5" y="584" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="20" letter-spacing="0" text-anchor="middle">三轴力矩</text>
+<path d="M312 540 H386" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(386 540) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M588 540 H621" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(621 540) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M823 540 H856" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(856 540) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M1057 540 H1147" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1147 540) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<rect x="1151" y="390" width="255" height="282" fill="#F7FAFF" stroke="#B7D1EF" stroke-width="1.8" rx="15" stroke-dasharray="none"/>
+<text x="1278" y="435" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="middle">分配与执行</text>
+<text x="1278" y="480" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="middle">总推力与三轴力矩</text>
+<path d="M1278 496v25" stroke="#195CC1" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1278 521) rotate(90)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1278" y="556" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="24" letter-spacing="0" text-anchor="middle">有界推力分配</text>
+<path d="M1278 571v24" stroke="#195CC1" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1278 595) rotate(90)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1278" y="632" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="23" letter-spacing="0" text-anchor="middle">四路目标转速</text>
+<path d="M1406 540 H1477" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1477 540) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M1151 644 H503 Q488 644 488 629 V612" stroke="#195CC1" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(488 612) rotate(-90)">
+<path d="M-11 -7L0 0L-11 7" stroke="#195CC1" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<rect x="649" y="622" width="325" height="40" fill="#F0F6FF" stroke="none" stroke-width="1.8" rx="0" stroke-dasharray="none"/>
+<text x="811" y="651" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="20" letter-spacing="0" text-anchor="middle">分配残差反馈，抑制积分饱和</text>
+<rect x="1481" y="390" width="375" height="282" fill="#F3F8FC" stroke="#ACC5DA" stroke-width="1.8" rx="15" stroke-dasharray="none"/>
+<text x="1669" y="435" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="middle">Isaac Sim   ·   200 Hz</text>
+<g transform="translate(1668 533) scale(0.96)">
+<path d="M-108 52l108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 16l-108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-90 46l108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M18 22l-108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-72 40l108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M36 28l-108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-54 34l108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M54 34l-108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-36 28l108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M72 40l-108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-18 22l108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M90 46l-108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 16l108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M108 52l-108 36" stroke="#D2E1EF" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-27 11l-15 36 18 7M30 12l17 34 -18 7" stroke="#112C47" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 0L-90 -16" stroke="#112C47" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 0L-90 -16" stroke="#6E94B6" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="-100" y="-32" width="20" height="24" fill="#112C47" stroke="none" stroke-width="1.8" rx="6" stroke-dasharray="none"/>
+<ellipse cx="-90" cy="-30" rx="10" ry="4" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<ellipse cx="-90" cy="-37" rx="46" ry="15" stroke="#6C9BCF" stroke-width="1.8" fill="#E6F2FE"/>
+<g transform="translate(-90 -37) rotate(-7)">
+<path d="M-43 0Q-35 -8 0 0Q35 8 43 0Q32 -8 0 0Q-32 8 -43 0Z" stroke="#112C47" stroke-width="1.8" fill="#112C47" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<ellipse cx="-90" cy="-37" rx="5" ry="3" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<path d="M0 0L34 -43" stroke="#112C47" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 0L34 -43" stroke="#6E94B6" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="24" y="-59" width="20" height="24" fill="#112C47" stroke="none" stroke-width="1.8" rx="6" stroke-dasharray="none"/>
+<ellipse cx="34" cy="-57" rx="10" ry="4" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<ellipse cx="34" cy="-64" rx="46" ry="15" stroke="#6C9BCF" stroke-width="1.8" fill="#E6F2FE"/>
+<g transform="translate(34 -64) rotate(7)">
+<path d="M-43 0Q-35 -8 0 0Q35 8 43 0Q32 -8 0 0Q-32 8 -43 0Z" stroke="#112C47" stroke-width="1.8" fill="#112C47" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<ellipse cx="34" cy="-64" rx="5" ry="3" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<path d="M0 0L-35 33" stroke="#112C47" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 0L-35 33" stroke="#6E94B6" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="-45" y="17" width="20" height="24" fill="#112C47" stroke="none" stroke-width="1.8" rx="6" stroke-dasharray="none"/>
+<ellipse cx="-35" cy="19" rx="10" ry="4" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<ellipse cx="-35" cy="12" rx="46" ry="15" stroke="#6C9BCF" stroke-width="1.8" fill="#E6F2FE"/>
+<g transform="translate(-35 12) rotate(-7)">
+<path d="M-43 0Q-35 -8 0 0Q35 8 43 0Q32 -8 0 0Q-32 8 -43 0Z" stroke="#112C47" stroke-width="1.8" fill="#112C47" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<ellipse cx="-35" cy="12" rx="5" ry="3" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<path d="M0 0L89 5" stroke="#112C47" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M0 0L89 5" stroke="#6E94B6" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<rect x="79" y="-11" width="20" height="24" fill="#112C47" stroke="none" stroke-width="1.8" rx="6" stroke-dasharray="none"/>
+<ellipse cx="89" cy="-9" rx="10" ry="4" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<ellipse cx="89" cy="-16" rx="46" ry="15" stroke="#6C9BCF" stroke-width="1.8" fill="#E6F2FE"/>
+<g transform="translate(89 -16) rotate(7)">
+<path d="M-43 0Q-35 -8 0 0Q35 8 43 0Q32 -8 0 0Q-32 8 -43 0Z" stroke="#112C47" stroke-width="1.8" fill="#112C47" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<ellipse cx="89" cy="-16" rx="5" ry="3" stroke="#112C47" stroke-width="1" fill="#195CC1"/>
+<path d="M-38 -7L-17 -20L32 -14L39 6L13 22L-33 14Z" stroke="#112C47" stroke-width="2.2" fill="#112C47" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-38 -9L-16 -25L29 -18L39 -3L11 11L-32 5Z" stroke="#112C47" stroke-width="2.2" fill="#B6D7FA" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-24 -13L-10 -21L22 -16L29 -6L7 4L-19 0Z" stroke="#195CC1" stroke-width="2" fill="#195CC1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-1 -13L15 -9L2 -4Z" stroke="#FFFFFF" stroke-width="1" fill="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="-18" cy="11" rx="3" ry="3" stroke="none" stroke-width="2" fill="#5DE1CF"/>
+<ellipse cx="-9" cy="12" rx="3" ry="3" stroke="none" stroke-width="2" fill="#5DE1CF"/>
+</g>
+<text x="1669" y="640" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="middle">电机执行与刚体动力学</text>
+<path d="M1669 672V727H740 Q722 727 722 709V675" stroke="#007C73" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(722 675) rotate(-90)">
+<path d="M-11 -7L0 0L-11 7" stroke="#007C73" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<ellipse cx="1669" cy="727" rx="6" ry="6" stroke="none" stroke-width="2" fill="#007C73"/>
+<rect x="883" y="705" width="584" height="46" fill="#FFFFFF" stroke="none" stroke-width="1.8" rx="0" stroke-dasharray="none"/>
+<text x="1175" y="735" fill="#007C73" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="24" letter-spacing="0" text-anchor="middle">真值反馈   ·   位置、速度、姿态、机体角速度</text>
+<path d="M1669 727V784" stroke="#007C73" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1669 784) rotate(90)">
+<path d="M-11 -7L0 0L-11 7" stroke="#007C73" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<rect x="1481" y="788" width="375" height="140" fill="#E9F8F4" stroke="#A5D7CB" stroke-width="1.8" rx="15" stroke-dasharray="none"/>
+<text x="1669" y="846" fill="#007C73" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="26" letter-spacing="0" text-anchor="middle">物理步真值</text>
+<text x="1669" y="888" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="middle">步前和步后状态</text>
+<path d="M1481 858H1409" stroke="#007C73" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1409 858) rotate(180)">
+<path d="M-11 -7L0 0L-11 7" stroke="#007C73" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<rect x="713" y="788" width="692" height="140" fill="#F1FAF8" stroke="#A5D7CB" stroke-width="1.8" rx="15" stroke-dasharray="none"/>
+<g transform="translate(769 856) scale(1)">
+<path d="M-26 1h9l5 -16 9 34 7 -45 8 38 6 -11h9" stroke="#007C73" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="821" y="840" fill="#007C73" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="26" letter-spacing="0" text-anchor="start">传感器采样</text>
+<text x="1000" y="839" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">独立记录，不参与当前反馈</text>
+<text x="821" y="889" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="start">IMU 200 Hz　·　磁力计、气压计 50 Hz　·　GPS 10 Hz</text>
+<rect x="64" y="788" width="575" height="140" fill="#F9FAFC" stroke="#96A9BA" stroke-width="2" rx="14" stroke-dasharray="9 7"/>
+<text x="99" y="841" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="26" letter-spacing="0" text-anchor="start">状态估计接口</text>
+<text x="302" y="840" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">尚未接入融合算法</text>
+<text x="99" y="889" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="start">测试专用的透传模块直接返回真值</text>
+<path d="M713 858H644" stroke="#65778E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
+<g transform="translate(644 858) rotate(180)">
+<path d="M-11 -7L0 0L-11 7" stroke="#65778E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M485 788V675" stroke="#65778E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
+<g transform="translate(485 675) rotate(-90)">
+<path d="M-11 -7L0 0L-11 7" stroke="#65778E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="455" y="738" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="end">预留估计反馈</text>
+</g>
+<g id="flight-data" transform="translate(0 0) scale(1)">
+<path d="M64 968H1856" stroke="#CBD9E6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<text x="64" y="1022" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="31" letter-spacing="0" text-anchor="start">数据记录与分析</text>
+<text x="320" y="1021" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="start">逐步记录参考、真值、传感器读数、控制器内部信号和执行结果</text>
+<rect x="64" y="1056" width="1792" height="141" fill="#F4F6FC" stroke="none" stroke-width="1.8" rx="15" stroke-dasharray="none"/>
+<g transform="translate(126 1126) scale(1)">
+<path d="M-26 -18v36a26 9 0 0 0 52 0v-36" stroke="#69509D" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<ellipse cx="0" cy="-18" rx="26" ry="9" stroke="#69509D" stroke-width="3" fill="#FFFFFF"/>
+<path d="M-26 -6a26 9 0 0 0 52 0" stroke="#69509D" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<path d="M-26 6a26 9 0 0 0 52 0" stroke="#69509D" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="179" y="1101" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="25" letter-spacing="0" text-anchor="start">原始遥测</text>
+<text x="179" y="1141" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">telemetry.jsonl  ·  basic.csv</text>
+<text x="179" y="1174" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="20" letter-spacing="0" text-anchor="start">CSV 可降采样，原始遥测保留全频率</text>
+<g transform="translate(745 1126) scale(1)">
+<rect x="-26" y="-24" width="52" height="48" fill="#FFFFFF" stroke="#69509D" stroke-width="3" rx="4" stroke-dasharray="none"/>
+<path d="M-26 -8h52M-26 8h52M-9 -8v32M8 -8v32" stroke="#69509D" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="798" y="1101" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="25" letter-spacing="0" text-anchor="start">实验档案与指标</text>
+<text x="798" y="1141" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">配置与元数据  ·  字段说明  ·  分阶段指标</text>
+<text x="798" y="1174" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="20" letter-spacing="0" text-anchor="start">单次运行独立归档，批量实验另存汇总</text>
+<g transform="translate(1392 1126) scale(1)">
+<path d="M-24 -26v49h53 M-14 11V1 M-2 11V-14M10 11V-4M22 11V-24" stroke="#69509D" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="1445" y="1101" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="25" letter-spacing="0" text-anchor="start">按需离线处理</text>
+<text x="1445" y="1141" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">导出 HDF5  ·  绘图  ·  对比分析</text>
+<text x="1445" y="1174" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="20" letter-spacing="0" text-anchor="start">默认不出图、不录制视频</text>
+<path d="M615 1126 H664" stroke="#69509D" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(664 1126) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#69509D" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<path d="M1264 1126 H1313" stroke="#69509D" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+<g transform="translate(1313 1126) rotate(0)">
+<path d="M-11 -7L0 0L-11 7" stroke="#69509D" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
+</g>
+<text x="65" y="1248" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="19" letter-spacing="0" text-anchor="start">默认实验配置</text>
+<text x="221" y="1248" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="19" letter-spacing="0" text-anchor="start">configs/experiments/default.yaml    ·    模型失配、测量噪声和随机扰动默认关闭</text>
+<text x="1856" y="1248" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="18" letter-spacing="1.6" text-anchor="end">V6    /    ARL-ROBOT-1</text>
+</g>
+</svg>

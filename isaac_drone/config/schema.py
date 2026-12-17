@@ -21,6 +21,7 @@ import numpy as np
 from isaac_drone.common.params import parse_params
 from isaac_drone.common.validation import ConfigurationError, finite_array
 from isaac_drone.controllers import CONTROLLERS, FlightLimits, normalize_controller
+from isaac_drone.estimation import DEFAULT_ESTIMATION, ESTIMATION_MODES, estimator_factory
 from isaac_drone.trajectories import TRAJECTORIES, CompletionParams
 from isaac_drone.uncertainty import apply_switches, validate_switches
 
@@ -132,7 +133,6 @@ DEFAULT_SENSORS = {
         "decay_factor": None,
     },
 }
-DEFAULT_ESTIMATION = {"mode": "truth", "kind": "passthrough"}
 ROTOR_ORDER = ["back_left_prop", "back_right_prop", "front_left_prop", "front_right_prop"]
 _SECTIONS = {
     "schema_version",
@@ -215,6 +215,8 @@ def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
         config["logging"]["run_name"] = run_name
     # Validate raw values too, so a disabled switch cannot hide a bad experiment parameter.
     validate_config(config)
+    if config["estimation"]["mode"] == "truth":
+        config["estimation"]["kind"] = None
     if "kind" not in config["controller"]:
         config["controller"]["kind"] = normalize_controller(config["controller"])["kind"]
     if "uncertainty" in config:
@@ -319,13 +321,15 @@ def _validate_sensors(sensors, simulation):
 
 
 def _validate_estimation(estimation):
-    from isaac_drone.estimation import ESTIMATION_MODES, ESTIMATOR_KINDS
-
     _keys(estimation, {"mode", "kind"}, {"mode", "kind"}, "estimation")
     if estimation["mode"] not in ESTIMATION_MODES:
         raise ConfigurationError(f"estimation.mode must be one of {list(ESTIMATION_MODES)}")
-    if estimation["kind"] not in ESTIMATOR_KINDS:
-        raise ConfigurationError(f"estimation.kind must be one of {list(ESTIMATOR_KINDS)}")
+    if estimation["mode"] == "truth":
+        # Legacy truth configs named an unused passthrough. Never instantiate it.
+        if estimation["kind"] not in (None, "passthrough"):
+            raise ConfigurationError("estimation.kind must be null for truth feedback")
+        return
+    estimator_factory(estimation["kind"])
 
 
 def _validate_vehicle(vehicle, scene):

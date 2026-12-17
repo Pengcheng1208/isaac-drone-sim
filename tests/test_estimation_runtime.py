@@ -5,16 +5,36 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from support.passthrough import TruthPassthrough
 from support.synthetic import SyntheticBackend, run_simulation
 from test_golden_regression import assert_matches_golden, fly
 
 from isaac_drone.common.rotations import matrix_to_quaternion, rotation_exp
 from isaac_drone.common.types import VehicleState
 from isaac_drone.config import DEFAULT_SENSORS, HELIX_CONFIG, ConfigurationError, load_config, validate_config
-from isaac_drone.estimation import TruthPassthrough, attitude_errors, build_state_provider, estimation_errors
+from isaac_drone.estimation import ESTIMATORS, attitude_errors, build_state_provider, estimation_errors
 from isaac_drone.experiments import MotionControlLoop
 
 QUIET = ["effects.ou_wrench.enabled=false"]
+
+
+@pytest.fixture
+def passthrough(monkeypatch):
+    monkeypatch.setitem(ESTIMATORS, "passthrough", TruthPassthrough)
+
+
+@pytest.mark.parametrize("mode", ["closed_loop", "shadow"])
+def test_flights_reject_fake_or_missing_sensor_estimators(mode):
+    with pytest.raises(ConfigurationError, match="test-only"):
+        load_config(overrides=[f"estimation.mode={mode}", "estimation.kind=passthrough"])
+    with pytest.raises(ConfigurationError, match="not implemented"):
+        load_config(overrides=[f"estimation.mode={mode}"])
+    with pytest.raises(ConfigurationError, match="test-only"):
+        build_state_provider({"mode": mode, "kind": "passthrough"}, None)
+
+
+def test_legacy_truth_ignores_unused_passthrough():
+    assert load_config(overrides=["estimation.kind=passthrough"])["estimation"] == {"mode": "truth", "kind": None}
 
 
 def steps(config, count, state_provider=None):
@@ -29,7 +49,7 @@ def steps(config, count, state_provider=None):
     return loop, records
 
 
-def test_closed_loop_passthrough_reproduces_the_golden_truth_flights():
+def test_closed_loop_passthrough_reproduces_the_golden_truth_flights(passthrough):
     overrides = ["estimation.mode=closed_loop", "estimation.kind=passthrough"]
     rows, _, record = fly("hold", 1000, overrides=overrides)
     assert_matches_golden("hold", rows)
@@ -54,13 +74,15 @@ def test_enabling_sensors_does_not_change_the_flight():
     np.testing.assert_array_equal(loud[-1]["external_wrench_b"], loud_without[-1]["external_wrench_b"])
 
 
-def test_each_mode_records_its_state_source_and_estimation_fields():
+def test_each_mode_records_its_state_source_and_estimation_fields(passthrough):
     truth_loop, truth = steps(load_config(overrides=QUIET), 5)
     assert truth[-1]["state_source"] == "simulation_truth" and truth[-1]["estimation"] is None
     assert (
         truth_loop.state_provider is truth_loop.backend and truth_loop.run_metadata()["estimation"]["mode"] == "truth"
     )
-    shadow_loop, shadow = steps(load_config(overrides=[*QUIET, "estimation.mode=shadow"]), 5)
+    shadow_loop, shadow = steps(
+        load_config(overrides=[*QUIET, "estimation.mode=shadow", "estimation.kind=passthrough"]), 5
+    )
     record = shadow[-1]["estimation"]
     assert shadow[-1]["state_source"] == "simulation_truth" and not record["used_by_controller"]
     assert record["kind"] == "passthrough" and record["mode"] == "shadow"
@@ -70,7 +92,9 @@ def test_each_mode_records_its_state_source_and_estimation_fields():
         record["control_error"]["position_w_m"], shadow[-1]["basic"]["position_error_w_m"], atol=1e-12
     )
     assert isinstance(shadow_loop.state_provider, TruthPassthrough) and shadow_loop.state_provider.updates == 5
-    closed_loop, closed = steps(load_config(overrides=[*QUIET, "estimation.mode=closed_loop"]), 5)
+    closed_loop, closed = steps(
+        load_config(overrides=[*QUIET, "estimation.mode=closed_loop", "estimation.kind=passthrough"]), 5
+    )
     assert closed[-1]["state_source"] == "estimate:passthrough" and closed[-1]["estimation"]["used_by_controller"]
     assert closed_loop.run_metadata()["state_source"] == "estimate:passthrough"
     assert closed_loop.run_metadata()["sensors"]["sensors"]["gps"]["profile"] == "rtk"
@@ -153,9 +177,15 @@ def test_error_conventions_are_ideal_minus_actual():
     assert attitude_errors([1, 0, 0, 0], tilted)["tilt_error_rad"] == pytest.approx(0.2)
 
 
-def test_run_directory_carries_sensor_records_metrics_card_and_figures(tmp_path):
+def test_run_directory_carries_sensor_records_metrics_card_and_figures(tmp_path, passthrough):
     config = load_config(
-        HELIX_CONFIG, overrides=["simulation.duration_s=0.6", "completion=null", "estimation.mode=shadow"]
+        HELIX_CONFIG,
+        overrides=[
+            "simulation.duration_s=0.6",
+            "completion=null",
+            "estimation.mode=shadow",
+            "estimation.kind=passthrough",
+        ],
     )
     figures = pytest.importorskip("matplotlib") is not None
     result = run_simulation(config, figures=figures, log=lambda *_: None, log_root=tmp_path)

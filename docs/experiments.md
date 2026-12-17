@@ -63,7 +63,7 @@ python batch.py --config configs/experiments/helix.yaml --dry-run \
 
 - **模型失配**。使用 `uncertainty.model` 中的质量、三轴惯量、推力系数和反扭矩比例开关。关闭时相应比例为 1。开启时需在 `model_mismatch` 指定希望测试的比例。
 - **电机**。`uncertainty.actuator.thrust_coefficient` 选择实际每桨推力系数是否在给定区间采样。关闭时使用区间中点，默认 0.00001376312 N/(转/秒)²。`motor_time_constant` 关闭时采用区间上限，默认加速 0.08 s、减速 0.005 s，与原有规划所用上限相同。这些数值为仿真设定。是否启用电机响应滞后仍取决于 `vehicle.motor_model_enabled`。
-- **测量**。`uncertainty.sensors` 中的传感器分项选择各自静态误差、量化与白噪声，GPS 分项还包括位置相关噪声。`bias_drift` 单独控制三轴传感器和气压计的漂移，`vibration` 控制 IMU 振动，`measurement_delay` 控制各通道延迟。开关不改变采样和安装位置。真值反馈下，改变测量误差只影响记录的传感器读数。内置的 `passthrough` 仍直接传回真值。
+- **测量**。`uncertainty.sensors` 中的传感器分项选择各自静态误差、量化与白噪声，GPS 分项还包括位置相关噪声。`bias_drift` 单独控制三轴传感器和气压计的漂移，`vibration` 控制 IMU 振动，`measurement_delay` 控制各通道延迟。开关不改变采样和安装位置。真值反馈下，改变测量误差只影响记录的传感器读数。正式实验使用 `estimation.mode: truth` 和 `kind: null`。旧版真值配置中的 `kind: passthrough` 会被忽略。透传实现只在测试中加载。融合算法接入前，`shadow` 和 `closed_loop` 配置会在启动仿真前报错。
 - **环境**。`uncertainty.environment.ou_force` 和 `ou_torque` 各自控制 OU 外力和外力矩。默认力矩均值和标准差都是零，测试力矩时需给出幅值。启用其他风模型时仍需填写风速、作用模型和系数。V6 开关决定模型是否加载，`effects` 提供其参数。
 - **随机种子**。Isaac 初始化和电机参数采样使用 `seeds.actuator`，外界扰动使用 `seeds.environment`，传感器误差使用 `seeds.sensors`。留空时继承 `simulation.seed`。做配对实验时可固定电机和环境种子，仅改变传感器种子。
 

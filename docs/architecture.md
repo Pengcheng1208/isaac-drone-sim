@@ -13,7 +13,7 @@ configs/*.yaml (inherited with extends + overridden with --set)
               └── experiments.MotionControlLoop (once per physics step)
                     ├── trajectories: position, velocity, acceleration, jerk, snap, yaw and its derivatives of the segmented trajectory; holds the start point during spin-up
                     ├── sensors: at the end of the step, IMU/magnetometer/barometer/GPS readings are synthesized from the ground truth at the start/end of the step (MATLAB error models, delay queues)
-                    ├── StateProvider: truth = ground truth / shadow = estimator runs alongside and is recorded / closed_loop = controller uses the estimate (estimation package; filters not implemented yet)
+                    ├── StateProvider: direct truth feedback. Shadow and closed-loop estimation require a sensor filter (pending).
                     ├── controllers: position PID → attitude reference → SO(3) torque, or a registered full-state controller
                     ├── vehicle.allocation.BoundedAllocator: bounded thrust target for each rotor [N]
                     ├── environment: constant/OU wrench, wind and drag, plus gyroscopic torque in the loop
@@ -31,7 +31,7 @@ configs/*.yaml (inherited with extends + overridden with --set)
 | `isaac_drone/uncertainty/` | Per-parameter switches and random seeds |
 | `isaac_drone/environment/` | Constant external force/torque, OU random disturbance, wind field, gusts, drag from relative airflow; combining disturbances, application points and frame conversion, time windows |
 | `isaac_drone/sensors/` | Noise processes (white noise, random walk, Gauss-Markov, MATLAB decay recursion), the `imuSensor` error chain (`triaxial`), ground-truth kinematics and specific force within a step (`truth`), the four sensors, management of sample rates/delays/random streams (`suite`) |
-| `isaac_drone/estimation/` | Estimation modes and the estimator interface (`base`), the `passthrough` state provider, definitions of estimation/control errors (`errors`); the filters (attitude, altitude, 15-dimensional error-state EKF) are left for the next stage |
+| `isaac_drone/estimation/` | Estimator interface, state-source selection and error definitions. Truth passthrough exists only in `tests/support/`. |
 | `isaac_drone/experiments/` | Control and physics scheduling, runner, hooks, batch and resume |
 | `isaac_drone/simulation/` | Isaac Sim driver and offline USD checks |
 | `isaac_drone/simulation/isaaclab/` | Isaac Lab API, quaternion conversion, extraction of the real geometry/inertia, native motors and force application (`backend`); scene, driver, refreshing the streaming UI (`app`); standalone camera capture (`camera`) |

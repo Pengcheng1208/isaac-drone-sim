@@ -35,12 +35,9 @@ python -m isaac_drone plot runs/hold-test/points/00
 
 ## 飞控链路
 
-```text
-轨迹参考 + 反馈状态 → 位置 PID → 姿态参考与总推力 → SO(3) 姿态控制
-                → 推力分配 → 电机 → Isaac Sim 物理步 → 真值与传感器采样
-```
+![Version6 飞控闭环、实验调度与数据记录](docs/media/flight-architecture-v6.svg)
 
-分层控制器位于 `isaac_drone/controllers/cascaded/`。整机控制接口可接入独立算法。当前内置任务为悬停和螺旋，估计器仅有真值透传。RISE、NMPC 和实际滤波器留待后续开发。
+分层控制器位于 `isaac_drone/controllers/cascaded/`。整机控制接口可接入独立算法。当前内置任务为悬停和螺旋，飞行直接使用仿真真值，传感器独立采样。真值透传仅用于回归测试。RISE、NMPC 和实际滤波器留待后续开发。
 
 运行 `python -m pytest -q` 检查数值、接口和回归测试。测试目录里的简化物理模型仅用于数值回归。
 

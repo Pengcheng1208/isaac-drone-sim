@@ -1,8 +1,4 @@
-"""State estimation for the control loop: modes, the estimator contract and the state-provider factory.
-
-Only the ``passthrough`` provider exists so far; the filters (attitude, altitude,
-15-state error-state EKF) are the next stage and will register here.
-"""
+"""Sensor estimation interface. Truth feedback reads the simulator directly."""
 
 from __future__ import annotations
 
@@ -10,29 +6,40 @@ from collections.abc import Mapping
 
 from isaac_drone.common.validation import ConfigurationError
 
-from .base import ESTIMATION_MODES, ESTIMATOR_KINDS, Estimator
+from .base import ESTIMATION_MODES, Estimator
 from .errors import attitude_errors, control_errors, estimation_errors
-from .passthrough import TruthPassthrough
 
-DEFAULT_ESTIMATION = {"mode": "truth", "kind": "passthrough"}
+DEFAULT_ESTIMATION = {"mode": "truth", "kind": None}
+ESTIMATORS = {}
+
+
+def estimator_factory(kind):
+    if isinstance(kind, str) and kind in ESTIMATORS:
+        return ESTIMATORS[kind]
+    if kind is None:
+        raise ConfigurationError("Sensor fusion is not implemented. For direct feedback use estimation.mode=truth.")
+    if kind == "passthrough":
+        raise ConfigurationError(
+            "estimation.kind=passthrough is test-only. Use estimation.mode=truth for simulation truth."
+        )
+    raise ConfigurationError(
+        f"estimation.kind {kind!r} is not implemented. Select a sensor estimator for shadow or closed_loop, "
+        "or use estimation.mode=truth."
+    )
 
 
 def build_state_provider(section: Mapping, backend):
-    """The ``StateProvider`` for ``estimation.kind``; the backend is needed by ``passthrough`` only."""
-    kind = section["kind"]
-    if kind == "passthrough":
-        return TruthPassthrough(backend)
-    raise ConfigurationError(f"estimation.kind {kind!r} is not implemented; available: {list(ESTIMATOR_KINDS)}")
+    return estimator_factory(section["kind"])(backend)
 
 
 __all__ = [
     "DEFAULT_ESTIMATION",
     "ESTIMATION_MODES",
-    "ESTIMATOR_KINDS",
+    "ESTIMATORS",
     "Estimator",
-    "TruthPassthrough",
     "attitude_errors",
     "build_state_provider",
     "control_errors",
     "estimation_errors",
+    "estimator_factory",
 ]
