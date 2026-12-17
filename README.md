@@ -35,7 +35,7 @@ python -m isaac_drone plot runs/hold-test/points/00
 
 ## 飞控链路
 
-![Version6 飞控闭环、实验调度与数据记录](docs/media/flight-architecture-v6.svg)
+[打开 Version6 交互式飞控架构图](https://isaac-drone-v6-explorer.golden-root-3835.chatgpt.site)，查看最新文件树、代码依赖、飞控流程和实验变量溯源。
 
 分层控制器位于 `isaac_drone/controllers/cascaded/`。整机控制接口可接入独立算法。当前内置任务为悬停和螺旋，飞行直接使用仿真真值，传感器独立采样。真值透传仅用于回归测试。RISE、NMPC 和实际滤波器留待后续开发。
 
