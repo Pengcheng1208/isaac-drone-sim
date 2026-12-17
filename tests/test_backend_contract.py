@@ -5,11 +5,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from support import native_thruster
 
-from isaac_drone.core.types import Wrench
-from isaac_drone.sim import native_thruster
-from isaac_drone.sim.actuation import NativeRpsActuator, thrust_to_motor_speeds
-from isaac_drone.sim.isaaclab.backend import ARLBackend, _collision_corners_b, override_native
+from isaac_drone.common.types import Wrench
+from isaac_drone.simulation.isaaclab.backend import ARLBackend, _collision_corners_b, override_native
+from isaac_drone.vehicle.motor import NativeRpsActuator, thrust_to_motor_speeds
 
 UPSTREAM_SOURCE = native_thruster.find_upstream_source()
 NATIVE_METHODS = (
@@ -262,7 +262,7 @@ def test_movable_joint_and_unknown_nativeoverride_native_are_rejected():
 
 
 def test_nullable_schema_slots_and_fragments_remain_writable(monkeypatch):
-    import isaac_drone.sim.isaaclab.backend as module
+    import isaac_drone.simulation.isaaclab.backend as module
 
     def factory(name):
         return types.SimpleNamespace(mass=None, density=None, contact_offset=None)
@@ -617,7 +617,7 @@ def test_ground_launch_audits_physics_plane_height_not_visual_mesh():
     Usd = pytest.importorskip("pxr.Usd")
     from pxr import Gf, UsdGeom, UsdPhysics
 
-    from isaac_drone.sim.isaaclab.backend import _ground_plane_height_m
+    from isaac_drone.simulation.isaaclab.backend import _ground_plane_height_m
 
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)

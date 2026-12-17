@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from support.synthetic import SyntheticBackend
 
 from isaac_drone.config import load_config
-from isaac_drone.runtime.hooks import PathOverlayHook
-from isaac_drone.runtime.loop import MotionControlLoop
-from isaac_drone.sim.synthetic import SyntheticBackend
+from isaac_drone.experiments.hooks import PathOverlayHook
+from isaac_drone.experiments.loop import MotionControlLoop
 from isaac_drone.viz.overlay import PathTrail
 
 ROOT = Path(__file__).resolve().parents[1]

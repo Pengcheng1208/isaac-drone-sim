@@ -5,14 +5,14 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from support.synthetic import SyntheticBackend, run_simulation
 from test_golden_regression import assert_matches_golden, fly
 
+from isaac_drone.common.rotations import matrix_to_quaternion, rotation_exp
+from isaac_drone.common.types import VehicleState
 from isaac_drone.config import DEFAULT_SENSORS, HELIX_CONFIG, ConfigurationError, load_config, validate_config
-from isaac_drone.core.rotations import matrix_to_quaternion, rotation_exp
-from isaac_drone.core.types import VehicleState
 from isaac_drone.estimation import TruthPassthrough, attitude_errors, build_state_provider, estimation_errors
-from isaac_drone.runtime import MotionControlLoop
-from isaac_drone.sim.synthetic import SyntheticBackend, run_simulation
+from isaac_drone.experiments import MotionControlLoop
 
 QUIET = ["effects.ou_wrench.enabled=false"]
 

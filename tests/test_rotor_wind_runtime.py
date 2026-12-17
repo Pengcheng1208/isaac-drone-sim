@@ -4,11 +4,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from support.synthetic import SyntheticBackend, run_simulation
 
-from isaac_drone.analysis.catalog import settings_line
 from isaac_drone.config import load_config
-from isaac_drone.runtime import MotionControlLoop
-from isaac_drone.sim.synthetic import SyntheticBackend, run_simulation
+from isaac_drone.evaluation.catalog import settings_line
+from isaac_drone.experiments import MotionControlLoop
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ["effects.ou_wrench.enabled=false", "completion=null"]

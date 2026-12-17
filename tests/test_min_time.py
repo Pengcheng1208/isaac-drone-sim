@@ -5,9 +5,9 @@ import math
 import numpy as np
 import pytest
 
-from isaac_drone.control import FlightLimits
-from isaac_drone.core.types import MassProperties, VehicleState
-from isaac_drone.core.validation import ConfigurationError
+from isaac_drone.common.types import MassProperties, VehicleState
+from isaac_drone.common.validation import ConfigurationError
+from isaac_drone.controllers import FlightLimits
 from isaac_drone.trajectories import TRAJECTORIES
 from isaac_drone.trajectories.feasibility import nominal_requirement, validate_trajectory_feasibility
 from isaac_drone.trajectories.min_time import plan_minimum_time, timing_summary

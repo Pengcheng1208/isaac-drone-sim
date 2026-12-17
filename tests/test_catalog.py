@@ -4,11 +4,11 @@ import json
 import shutil
 
 import pytest
+from support.synthetic import run_simulation
 
-from isaac_drone.analysis import plots
-from isaac_drone.analysis.catalog import CARD_FILE, describe_run, format_table, list_runs, run_card, settings_line
 from isaac_drone.config import DEFAULT_CONFIG, HELIX_CONFIG, load_config
-from isaac_drone.sim.synthetic import run_simulation
+from isaac_drone.evaluation import plots
+from isaac_drone.evaluation.catalog import CARD_FILE, describe_run, format_table, list_runs, run_card, settings_line
 
 IDEAL = ["effects.ou_wrench.enabled=false", "model_mismatch.mass_ratio=1.0"]
 PUSH = (

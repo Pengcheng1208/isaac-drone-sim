@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol
 
-from isaac_drone.core.types import VehicleState
+from isaac_drone.common.types import VehicleState
 
 ESTIMATION_MODES = ("truth", "shadow", "closed_loop")
 ESTIMATOR_KINDS = ("passthrough",)

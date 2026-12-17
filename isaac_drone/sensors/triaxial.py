@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from isaac_drone.core.validation import finite_array, finite_scalar
+from isaac_drone.common.validation import finite_array, finite_scalar
 
 from .noise import NOISE_TYPES, GaussMarkov, RandomWalk, random_walk_step_std, white_noise_std
 

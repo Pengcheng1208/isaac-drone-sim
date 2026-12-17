@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from isaac_drone.core.validation import ConfigurationError
+from isaac_drone.common.validation import ConfigurationError
 
 from .base import ESTIMATION_MODES, ESTIMATOR_KINDS, Estimator
 from .errors import attitude_errors, control_errors, estimation_errors

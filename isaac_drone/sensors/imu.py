@@ -15,8 +15,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from isaac_drone.core.types import MassProperties
-from isaac_drone.core.validation import finite_array, finite_scalar
+from isaac_drone.common.types import MassProperties
+from isaac_drone.common.validation import finite_array, finite_scalar
 
 from .mounting import Mounting
 from .triaxial import TriaxialModel, TriaxialParams

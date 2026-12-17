@@ -4,10 +4,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from support.synthetic import SyntheticBackend
 
+from isaac_drone.common.types import Wrench
 from isaac_drone.config import load_config
-from isaac_drone.core.types import Wrench
-from isaac_drone.sim.synthetic import SyntheticBackend
 
 ROOT = Path(__file__).resolve().parents[1]
 

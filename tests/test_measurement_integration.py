@@ -9,11 +9,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from isaac_drone.common.rotations import quaternion_to_matrix
+from isaac_drone.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
 from isaac_drone.config import load_config
-from isaac_drone.core.rotations import quaternion_to_matrix
-from isaac_drone.core.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
-from isaac_drone.runtime import MotionControlLoop
-from isaac_drone.telemetry.measurements import build_basic_record
+from isaac_drone.experiments import MotionControlLoop
+from isaac_drone.recording.measurements import build_basic_record
 
 
 def mass_properties():

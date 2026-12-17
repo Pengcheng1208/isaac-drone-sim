@@ -1,6 +1,8 @@
 # Experiment Configuration and Extension (schema_version 2)
 
-An experiment consists of one YAML file (which can inherit from another) and optional command-line overrides. All configs are strictly validated before the flight: unknown fields, duplicate keys, NaN/Inf, wrong vector lengths, and a boolean written where a number is expected all raise an error, and default values are not substituted automatically.
+For the Version6 defaults and per-parameter switches, see [experiments.md](experiments.md). The examples below use the Version5-compatible configuration files. See [batch.md](batch.md) for resume and manifest details.
+
+An experiment consists of one YAML file (which can inherit from one or more parents) and optional command-line overrides. All configs are strictly validated before the flight: unknown fields, duplicate keys, NaN/Inf, wrong vector lengths, and a boolean written where a number is expected all raise an error, and default values are not substituted automatically.
 
 ## 1. File organization and inheritance
 
@@ -24,10 +26,10 @@ For a new experiment, the recommended way is to copy the closest file, rename it
 All commands accept `--set key.path=value` (can be repeated), and the value is parsed as YAML:
 
 ```bash
-python -m isaac_drone run --backend synthetic --config configs/helix.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml \
     --set controller.position_kp=[10,10,6] --set trajectory.turns=3 --set simulation.seed=1
 # Replace a whole section: switch to hold and turn off the completion criterion
-python -m isaac_drone run --backend synthetic --config configs/helix.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml \
     --set 'trajectory={kind: hold}' --set completion=null
 ```
 
@@ -76,13 +78,13 @@ The old center-of-mass OU force `ou_wrench` is kept unchanged and can be used as
 
 ```bash
 # Wind that is random only along the z axis; everything else as in helix_rotor_wind.yaml
-python -m isaac_drone run --backend synthetic --config configs/helix_rotor_wind.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix_rotor_wind.yaml \
     --set 'effects.wind.turbulence.direction_w=[0,0,1]'
 # Sweep the wind speed standard deviation and the seed along the same direction
 python -m isaac_drone sweep --config configs/helix_rotor_wind.yaml \
     --grid 'effects.wind.turbulence.stationary_std_w_m_s=[0.5,1.0,1.5,2.0]' --grid 'simulation.seed=[0,1,2,3,4]'
 # A 2 m/s downdraft that appears suddenly at 6 s and lasts 2 s
-python -m isaac_drone run --backend synthetic --config configs/helix_rotor_wind.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix_rotor_wind.yaml \
     --set 'effects.wind.gusts=[{start_time_s: 6.0, duration_s: 2.0, delta_velocity_w_m_s: [0, 0, -2], shape: step}]'
 ```
 
@@ -107,12 +109,12 @@ General rules:
 
 ```bash
 # Switch only to the standard GPS profile and run the estimator in shadow mode (the controller still uses ground truth)
-python -m isaac_drone run --backend synthetic --config configs/helix.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml \
     --set sensors.gps.profile=standard --set estimation.mode=shadow
 # Close the loop on the estimate (only passthrough exists for now, so the result should be exactly the same as truth)
-python -m isaac_drone run --backend synthetic --config configs/helix.yaml --set estimation.mode=closed_loop
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml --set estimation.mode=closed_loop
 # Turn off the sensors (the flight result does not change; the readings are just not recorded)
-python -m isaac_drone run --backend synthetic --set sensors.enabled=false
+python -m isaac_drone run --visualizer none --livestream 0 --set sensors.enabled=false
 ```
 
 For an airborne start, the `closed_loop` trajectory is anchored to the estimator output at t=0. The helix requires the initial angular speed to be below 0.001 rad/s, and a noisy estimate may raise an error at reset, so initialization has to be handled when a real filter is connected (align first, then release).
@@ -147,9 +149,9 @@ The phases are, in order, `takeoff` (vertical climb in place), `helix` (cylindri
 
 ## 6. Adding a controller or trajectory
 
-Both kinds of plugins consist of a parameter dataclass and a registered factory function. The parameters are strictly parsed by `isaac_drone.core.params` (which supports `float`, `int`, `bool`, `str`, `Literal`, `Vec3`, `X | None`, and so on), and range checks go in `__post_init__`.
+Both kinds of plugins consist of a parameter dataclass and a registered factory function. The parameters are strictly parsed by `isaac_drone.common.params` (which supports `float`, `int`, `bool`, `str`, `Literal`, `Vec3`, `X | None`, and so on), and range checks go in `__post_init__`.
 
-**Controller** (`isaac_drone/control/my_controller.py`; import it once in `control/__init__.py` to register it):
+**Controller** (`isaac_drone/controllers/my_controller.py`; import it once in `controllers/__init__.py` to register it):
 
 ```python
 @dataclass(frozen=True)
@@ -184,7 +186,7 @@ python -m isaac_drone sweep --config configs/helix_moderate.yaml --set effects.o
 ```
 
 ```bash
-# Grid sweep (CPU synthetic backend, multiple processes in parallel): each point is a full run directory
+# Isaac Sim sweep. Each point gets a separate process and run directory.
 python -m isaac_drone sweep --config configs/helix.yaml \
     --grid 'controller.position_ki=[[0,0,0],[3,3,2],[6,6,4]]' \
     --grid 'controller.velocity_kd=[[6,6,4],[7,7,5]]' \
@@ -193,7 +195,7 @@ python -m isaac_drone sweep --config configs/helix.yaml \
 python -m isaac_drone compare runs/<A> runs/<B> --labels no_integral integral --phase helix
 ```
 
-Before a sweep starts, the configs of all points are validated. If a single point diverges, it is only recorded as failed and the sweep continues. The results are written to `runs/sweep_<MMDD-HHMM>/summary.{csv,json,md}`, sorted in ascending order of the `--rank` metric. The run directory of each point is `points/<index>/`, where the index is the `index` column in the summary. For metric names, see `isaac_drone/analysis/metrics.py` (write the name directly for an overall metric, and `phase.metric` for a per-phase metric).
+Before a sweep starts, the configs of all points are validated. If a single point diverges, it is only recorded as failed and the sweep continues. The results are written to `runs/sweep_<MMDD-HHMM>/summary.{csv,json,md}`, sorted in ascending order of the `--rank` metric. The run directory of each point is `points/<index>/`, where the index is the `index` column in the summary. For metric names, see `isaac_drone/evaluation/metrics.py` (write the name directly for an overall metric, and `phase.metric` for a per-phase metric).
 
 ## 8. Migrating from schema_version 1
 

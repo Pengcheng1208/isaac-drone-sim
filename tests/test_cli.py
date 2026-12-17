@@ -85,7 +85,7 @@ def test_validate_never_imports_simulator_or_video_encoder(cli, monkeypatch, cap
 
     def guarded_import(name, *args, **kwargs):
         assert name.split(".")[0] not in {"isaaclab", "isaacsim", "omni", "pxr", "imageio_ffmpeg"}
-        assert name not in {"isaac_drone.viz.video", "isaac_drone.sim.isaaclab.camera"}
+        assert name not in {"isaac_drone.viz.video", "isaac_drone.simulation.isaaclab.camera"}
         return real_import(name, *args, **kwargs)
 
     def no_process(*args, **kwargs):
@@ -148,7 +148,7 @@ def fake_launch(cli, monkeypatch):
         state.options = kwargs
         return 17
 
-    import isaac_drone.sim.isaaclab.app as app
+    import isaac_drone.simulation.isaaclab.app as app
 
     monkeypatch.setattr(app, "run_simulation", run)
     state.recording = recording
@@ -189,13 +189,19 @@ def test_encoder_preflight_failure_prevents_simulator_launch(cli, fake_launch):
     assert fake_launch.events == ["dependencies"]
 
 
-def test_synthetic_backend_rejects_simulator_arguments_and_video(cli, capsys):
+def test_only_isaac_can_run_experiments(cli):
     with pytest.raises(SystemExit):
-        cli.main(["run", "--backend", "synthetic", "--headless"])
-    with pytest.raises(ValueError, match="rendered cameras"):
-        cli.main(["run", "--backend", "synthetic", "--record-video"])
+        cli.main(["run", "--backend", "synthetic"])
 
 
-def test_run_requires_an_explicit_backend(cli):
+def test_default_isaac_and_explicit_figures(cli, fake_launch):
+    assert cli.main(["run"]) == 17
+    assert not fake_launch.options["figures"]
+    assert cli.main(["run", "--figures"]) == 17
+    assert fake_launch.options["figures"]
+
+
+def test_exact_run_directory_must_be_new(cli, fake_launch, tmp_path):
     with pytest.raises(SystemExit):
-        cli.main(["run"])
+        cli.main(["run", "--run-dir", str(tmp_path)])
+    assert fake_launch.events == []

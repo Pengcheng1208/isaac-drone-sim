@@ -2,14 +2,19 @@
 
 position, velocity, acceleration, motor speeds, force, torque, and position error are all recorded. After each simulation run, the following files are saved automatically under `runs/<MMDD-HHMM>_<experiment>_<backend>[_video]/`:
 
-- `basic.csv`: each row is one completed physics step. The column names include the component and the unit, and the file can be plotted with Excel, MATLAB, or Python.
+- `basic.csv` contains one row per completed physics step by default. Column names include the component and unit.
 - `telemetry.jsonl`: keeps the full pre-step/post-step states, control inputs, actual actuator states, and the basic data. It also records the synthesized sensor readings `sensors` and the state estimation `estimation` for each step (see "Sensor readings and state estimation").
 - `telemetry_schema.json`: the mapping between CSV columns and JSON fields, with units, reference frames, sampling times, and source descriptions.
 - `config.json` / `metadata.json`: the actual config (with `extends` and `--set` already expanded), backend description, USD layer hashes (isaaclab), vehicle properties, model limits, the mission phase schedule `mission_phases`, the git commit, and the command-line `provenance`.
-- `metrics.json`: overall and per-phase metrics computed from `telemetry.jsonl` (`isaac_drone/analysis/metrics.py`), shared by `summarize`, `compare`, and `sweep`.
-- `README.md`: the run card, generated from the files above (`isaac_drone/analysis/catalog.py`). It contains the command line, code version, full physics settings, videos, results, per-phase metrics, and all plots. `python -m isaac_drone runs` lists all runs using the same information.
+- `metrics.json`: overall and per-phase metrics computed from `telemetry.jsonl` (`isaac_drone/evaluation/metrics.py`), shared by `summarize`, `compare`, and `sweep`.
+- `README.md`: the run card, generated from the files above (`isaac_drone/evaluation/catalog.py`). It contains the command line, code version, full physics settings, videos, results, per-phase metrics, and all plots. `python -m isaac_drone runs` lists all runs using the same information.
 
-Both backends (`isaaclab` and `synthetic`) write the same format. The synthetic backend has no PhysX solver acceleration, so the corresponding fields are empty.
+## Version6 sampling and export
+
+- `pre_step_state` and `post_step_state` are the true states at the ends of each physics interval. `state` is the feedback available to the controller. Use the two truth fields, applied motor signals and disturbances to train a dynamics model.
+- Filter on `control_updated` when learning a controller. The other rows hold the previous command. `compute_time_ms` is only present as a number on updates. `controller.position_control` and `controller.attitude_control` store the internal signals of the cascaded controller.
+- Sensor samples are asynchronous. Use their own timestamps. A missing sample and a measured zero have distinct meanings.
+- Run `python export.py RUN_DIR` to create `signals.h5` on demand. Numeric JSON paths become HDF5 paths. The leading axis counts physics steps, missing samples are NaN, and `control_rows` contains zero-based row indices. The `info` group carries JSON metadata. Text labels and event details remain in the raw JSONL. Existing exports are never overwritten.
 
 ## Basic fields
 
@@ -107,7 +112,7 @@ $$
 
 ## Plots
 
-After each flight, English PNG plots are generated automatically under `runs/<run directory>/plots/`. The CSV/JSONL files are still the raw data, and the plots are only views derived from them. The second line of the title is the run directory name, and the third line is the physics settings (only the items that differ from the ideal plant are listed, such as `OU force (1,0,0)±0.5 N τ 1 s; mass ×1.2`), so a plot taken out on its own still shows which run it belongs to. The following commands can also regenerate the plots for any run (including a directory copied back to the local machine); they only need NumPy and matplotlib:
+Flights and batches do not generate figures by default. Use `--figures` to opt in, or create plots later from a recorded run in its `plots/` directory.
 
 ```bash
 python -m isaac_drone plot                  # the latest run
@@ -207,11 +212,11 @@ The angular momentum uses the full inertia tensor and the actual attitude at bot
 
 ## Recording rate and what has been verified
 
-Currently `logging.every_n_steps: 1`, so by default one record is written per physics step. With `simulation.dt: 0.005`, this is 200 records per second of simulation time. If this interval is increased later, only the write rate goes down; the calculation still runs at every physics step and does not turn into a difference across several log rows. JSON end/exception events are not mixed into the CSV data rows.
+The JSONL file includes every physics step. At `simulation.dt: 0.005` this means 200 records per simulated second. `logging.every_n_steps` changes only CSV sampling. The final completed step is included on normal completion. End and exception events stay in the JSONL.
 
 A missing reading is written as null or an empty cell. A non-finite number or a wrong vector length raises an error and is not filled with zero. The field sources, units, and time descriptions are also written to a machine-readable schema, so that the data is easy to pass to later analysis programs.
 
-The current verification covers the numerical calculations, the rotor speed state and unit conversion, time pairing, reset, coordinate frames, and the JSON/CSV output format. The development machine does not have the full Isaac Sim stack, so real logs and flight behavior still need to be verified by actually running on the server.
+
 
 ## Diagnostics for the mission and controller
 

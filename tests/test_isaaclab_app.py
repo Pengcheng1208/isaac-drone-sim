@@ -9,10 +9,10 @@ import types
 import numpy as np
 import pytest
 
-import isaac_drone.analysis.plots as plots_module
-import isaac_drone.runtime.loop as loop_module
-import isaac_drone.sim.isaaclab.app as app
-import isaac_drone.sim.isaaclab.camera as camera_module
+import isaac_drone.evaluation.plots as plots_module
+import isaac_drone.experiments.loop as loop_module
+import isaac_drone.simulation.isaaclab.app as app
+import isaac_drone.simulation.isaaclab.camera as camera_module
 import isaac_drone.viz.pacing as pacing_module
 import isaac_drone.viz.video as video_module
 from isaac_drone.config import DEFAULT_RECORDING, load_config
@@ -190,7 +190,11 @@ def test_disabled_recording_does_not_import_or_construct_video_resources(runtime
     original_import = builtins.__import__
 
     def guard(name, *args, **kwargs):
-        assert name not in {"isaac_drone.viz.video", "isaac_drone.viz.camera_views", "isaac_drone.sim.isaaclab.camera"}
+        assert name not in {
+            "isaac_drone.viz.video",
+            "isaac_drone.viz.camera_views",
+            "isaac_drone.simulation.isaaclab.camera",
+        }
         return original_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", guard)
@@ -260,3 +264,26 @@ def test_exception_or_ctrl_c_closes_every_video_and_records_aborted(runtime, fai
     assert event["event"] == "aborted"
     assert event["video"]["closed"] is True
     assert event["video"]["frames"] == len(runtime.rig_reads)
+
+
+@pytest.mark.parametrize("figures", [False, True])
+def test_plots_are_opt_in_and_independent_of_telemetry(runtime, monkeypatch, tmp_path, figures):
+    calls = []
+
+    def plot(path):
+        calls.append(path)
+        return [path / "plots" / "test.png"]
+
+    monkeypatch.setattr(plots_module, "plot_run", plot)
+    runtime.config["recording"]["enabled"] = False
+    args = {"figures": True} if figures else {}
+    result = app.run_simulation(
+        types.SimpleNamespace(is_running=lambda: True),
+        runtime.config,
+        tmp_path / "robot.usd",
+        path_overlay=False,
+        **args,
+    )
+    assert result == 0
+    assert len(calls) == int(figures)
+    assert len(runtime.records()) == 201

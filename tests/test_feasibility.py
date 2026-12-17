@@ -5,9 +5,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from isaac_drone.control import FlightLimits
-from isaac_drone.core.rotations import desired_attitude_kinematics
-from isaac_drone.core.types import MassProperties, VehicleState
+from isaac_drone.common.rotations import desired_attitude_kinematics
+from isaac_drone.common.types import MassProperties, VehicleState
+from isaac_drone.controllers import FlightLimits
 from isaac_drone.trajectories import TRAJECTORIES, HoldTrajectory
 from isaac_drone.trajectories.feasibility import validate_trajectory_feasibility
 

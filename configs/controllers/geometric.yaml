@@ -1,0 +1,13 @@
+limits:                          # 控制器与轨迹规划共用的飞行包线
+  max_tilt_rad: 1.0471975511965976
+  max_yaw_rate_rad_s: 1.0471975511965976
+  max_acceleration_m_s2: null    # 未额外设置指令加速度限制
+
+controller:
+  kind: geometric                # 几何控制（唯一控制器）：位置环 PID + Lee SO(3) 姿态 PD，含 jerk/snap 前馈；见 docs/configuration.md
+  position_kp: [4.0, 4.0, 2.5]   # P [s^-2]；参考上游 Lee 配置范围上界，尚未调参验飞
+  velocity_kd: [3.5, 3.5, 2.0]   # D [s^-1]
+  position_ki: [1.5, 1.5, 0.5]   # I [s^-3]，默认开启（P、I、D 全开）；按理想双积分器闭环极点取值（xy −1.5/−1/−1，z 阻尼比约 0.6）
+  integral_limit_m_s: [1.0, 1.0, 1.0]  # 位置误差积分 ∫e dt 的逐轴上限 [m s]
+  attitude_kp: [1.85, 1.85, 0.4] # 直接力矩增益 [N m/rad]
+  angular_rate_kd: [0.5, 0.5, 0.09] # [N m s/rad]

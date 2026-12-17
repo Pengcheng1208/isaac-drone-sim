@@ -6,6 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from isaac_drone.common.types import MassProperties, VehicleState, Wrench
 from isaac_drone.config import (
     HELIX_CONFIG,
     ConfigurationError,
@@ -14,9 +15,8 @@ from isaac_drone.config import (
     resolve_asset,
     validate_config,
 )
-from isaac_drone.core.types import MassProperties, VehicleState, Wrench
-from isaac_drone.runtime import MotionControlLoop
-from isaac_drone.telemetry import RunRecorder
+from isaac_drone.experiments import MotionControlLoop
+from isaac_drone.recording import RunRecorder
 from isaac_drone.trajectories import TRAJECTORIES
 from isaac_drone.trajectories.timing import HermiteTimeLaw
 

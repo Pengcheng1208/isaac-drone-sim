@@ -12,11 +12,11 @@ import math
 
 import numpy as np
 
-from isaac_drone.control.allocation import BoundedAllocator
-from isaac_drone.control.base import FlightLimits
-from isaac_drone.core.rotations import desired_attitude_kinematics
-from isaac_drone.core.types import MassProperties, Wrench
-from isaac_drone.core.validation import finite_array, finite_scalar
+from isaac_drone.common.rotations import desired_attitude_kinematics
+from isaac_drone.common.types import MassProperties, Wrench
+from isaac_drone.common.validation import finite_array, finite_scalar
+from isaac_drone.controllers.base import FlightLimits
+from isaac_drone.vehicle.allocation import BoundedAllocator
 
 from .base import SegmentedTrajectory
 from .timing import HermiteTimeLaw

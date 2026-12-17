@@ -31,10 +31,10 @@ from typing import Protocol
 
 import numpy as np
 
-from isaac_drone.core.registry import Registry
-from isaac_drone.core.rotations import quaternion_to_matrix
-from isaac_drone.core.types import TrajectorySetpoint, VehicleState
-from isaac_drone.core.validation import finite_array, finite_scalar
+from isaac_drone.common.registry import Registry
+from isaac_drone.common.rotations import quaternion_to_matrix
+from isaac_drone.common.types import TrajectorySetpoint, VehicleState
+from isaac_drone.common.validation import finite_array, finite_scalar
 
 from .timing import CruiseTimeLaw, HermiteTimeLaw
 

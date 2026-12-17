@@ -16,7 +16,7 @@ from typing import Literal
 
 import numpy as np
 
-from isaac_drone.core.types import TrajectorySetpoint
+from isaac_drone.common.types import TrajectorySetpoint
 
 from .base import TRAJECTORIES, Segment, SegmentedTrajectory
 

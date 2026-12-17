@@ -1,0 +1,6 @@
+trajectory:
+  kind: hold                    # 可选：hold、helix；各自参数见 docs/configuration.md
+  position_w_m: null            # null = reset 后真实质心位置
+  yaw_rad: null                 # null = reset 后实际朝向
+
+completion: null                # null = 不设悬停完成判据；运行完所有步即成功

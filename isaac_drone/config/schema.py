@@ -18,10 +18,11 @@ from pathlib import Path
 
 import numpy as np
 
-from isaac_drone.control import CONTROLLERS, FlightLimits
-from isaac_drone.core.params import parse_params
-from isaac_drone.core.validation import ConfigurationError, finite_array
+from isaac_drone.common.params import parse_params
+from isaac_drone.common.validation import ConfigurationError, finite_array
+from isaac_drone.controllers import CONTROLLERS, FlightLimits, normalize_controller
 from isaac_drone.trajectories import TRAJECTORIES, CompletionParams
+from isaac_drone.uncertainty import apply_switches, validate_switches
 
 from .loader import apply_override, load_yaml_tree
 
@@ -29,6 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_ROOT / "configs"
 DEFAULT_CONFIG = CONFIG_DIR / "arl_robot_1.yaml"
 HELIX_CONFIG = CONFIG_DIR / "helix.yaml"
+EXPERIMENT_CONFIG = CONFIG_DIR / "experiments" / "default.yaml"
 SCHEMA_VERSION = 2
 DEFAULT_RECORDING = {
     "enabled": False,
@@ -198,25 +200,43 @@ def load_config(path: str | Path = DEFAULT_CONFIG, overrides=()) -> dict:
 
     A missing or null ``logging.run_name`` becomes the YAML file name (``helix`` for helix.yaml).
     """
-    config = load_yaml_tree(path)
+    return resolve_config(load_yaml_tree(path), overrides, run_name=Path(path).stem)
+
+
+def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
+    """Build one independent run from a reusable YAML tree, without re-reading files for each grid point."""
+    config = deepcopy(tree)
     for assignment in overrides:
         apply_override(config, assignment)
     config.setdefault("recording", deepcopy(DEFAULT_RECORDING))
     config.setdefault("sensors", deepcopy(DEFAULT_SENSORS))
     config.setdefault("estimation", deepcopy(DEFAULT_ESTIMATION))
     if isinstance(config.get("logging"), dict) and config["logging"].get("run_name") is None:
-        config["logging"]["run_name"] = Path(path).stem
+        config["logging"]["run_name"] = run_name
+    # Validate raw values too, so a disabled switch cannot hide a bad experiment parameter.
     validate_config(config)
-    return deepcopy(config)
+    if "kind" not in config["controller"]:
+        config["controller"]["kind"] = normalize_controller(config["controller"])["kind"]
+    if "uncertainty" in config:
+        apply_switches(config)
+        validate_config(config)
+    return config
 
 
 def validate_config(config: dict) -> None:
-    _keys(config, _SECTIONS | {"recording", "sensors", "estimation"}, _SECTIONS, "config")
+    _keys(config, _SECTIONS | {"recording", "sensors", "estimation", "uncertainty", "seeds"}, _SECTIONS, "config")
     if type(config["schema_version"]) is not int or config["schema_version"] != SCHEMA_VERSION:
         raise ConfigurationError(
             f"Only schema_version: {SCHEMA_VERSION} is supported; see docs/configuration.md for the layout"
         )
     _finite_tree(config)
+    if "uncertainty" in config:
+        validate_switches(config["uncertainty"])
+    seeds = config.get("seeds", {})
+    _keys(seeds, {"actuator", "sensors", "environment"}, set(), "seeds")
+    for name, seed in seeds.items():
+        if seed is not None:
+            _integer(seed, f"seeds.{name}", 0)
     _validate_simulation(config["simulation"])
     _validate_recording(config.get("recording", DEFAULT_RECORDING), config["simulation"]["dt"])
     _validate_sensors(config.get("sensors", DEFAULT_SENSORS), config["simulation"])
@@ -224,14 +244,14 @@ def validate_config(config: dict) -> None:
     _validate_scene(config["scene"])
     _validate_vehicle(config["vehicle"], config["scene"])
     FlightLimits.from_config(config["limits"])
-    CONTROLLERS.parse(config["controller"], "controller")
+    CONTROLLERS.parse(normalize_controller(config["controller"]), "controller")
     _validate_allocation(config["allocation"])
     TRAJECTORIES.parse(config["trajectory"], "trajectory")
     if config["completion"] is not None:
         parse_params(CompletionParams, config["completion"], "completion")
     _validate_logging(config["logging"])
     _validate_mismatch(config["model_mismatch"])
-    from isaac_drone.effects import build_effects
+    from isaac_drone.environment import build_effects
 
     build_effects(config["effects"])
 

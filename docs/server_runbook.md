@@ -62,7 +62,7 @@ To change the trajectory or the gains, just change `--config` or add `--set`, fo
 ```bash
 python -m isaac_drone summarize              # per-phase error, tilt, motor speed, and saturation ratio of the latest run
 python -m isaac_drone runs --last 5          # config, video, physics settings, and results of the last 5 runs
-ls runs/<run directory name>/plots/          # English plots generated automatically after the flight; redraw: python -m isaac_drone plot
+python -m isaac_drone plot    # optional offline plots
 ls runs/videos/                              # runs that recorded video, one tiled MP4 per run, named after the run directory
 ```
 

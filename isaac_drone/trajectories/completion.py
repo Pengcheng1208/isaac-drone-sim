@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from isaac_drone.core.params import params_to_dict, parse_params
-from isaac_drone.core.rotations import quaternion_to_matrix
-from isaac_drone.core.types import TrajectorySetpoint, VehicleState
+from isaac_drone.common.params import params_to_dict, parse_params
+from isaac_drone.common.rotations import quaternion_to_matrix
+from isaac_drone.common.types import TrajectorySetpoint, VehicleState
 
 
 @dataclass(frozen=True)

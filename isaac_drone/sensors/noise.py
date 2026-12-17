@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from isaac_drone.core.validation import finite_array, finite_scalar
+from isaac_drone.common.validation import finite_array, finite_scalar
 
 NOISE_TYPES = ("double-sided", "single-sided")
 

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from isaac_drone.core.rotations import quaternion_to_matrix, rotation_log, rotation_to_rpy, wrap_angle
-from isaac_drone.core.types import TrajectorySetpoint, VehicleState
+from isaac_drone.common.rotations import quaternion_to_matrix, rotation_log, rotation_to_rpy, wrap_angle
+from isaac_drone.common.types import TrajectorySetpoint, VehicleState
 
 
 def attitude_errors(ideal_quaternion_wxyz, actual_quaternion_wxyz) -> dict:

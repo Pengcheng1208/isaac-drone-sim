@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from isaac_drone.core.rotations import rpy_to_rotation
-from isaac_drone.core.types import MassProperties
-from isaac_drone.core.validation import finite_array
+from isaac_drone.common.rotations import rpy_to_rotation
+from isaac_drone.common.types import MassProperties
+from isaac_drone.common.validation import finite_array
 
 
 class Mounting:

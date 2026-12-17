@@ -1,0 +1,35 @@
+# 开关负责选择误差来源。各项幅值由对应的物理、传感器、环境配置提供。
+# 若没有指定独立种子，该项使用 simulation.seed。
+seeds:
+  actuator: null
+  sensors: null
+  environment: null
+
+uncertainty:
+  enabled: false
+  model:                     # 实际值 / 标称值，见 model_mismatch
+    mass: false
+    inertia_x: false
+    inertia_y: false
+    inertia_z: false
+    thrust_coefficient: false
+    reaction_torque: false
+  sensors:                   # 不改变传感器是否采样
+    accelerometer: false
+    gyroscope: false
+    magnetometer: false
+    barometer: false
+    gps: false
+    bias_drift: false
+    vibration: false
+    measurement_delay: false
+  environment:
+    ou_force: false
+    ou_torque: false
+    wind: false
+    aerodynamic: false
+    rotor_wind: false
+    disturbances: false
+  actuator:                  # 电机实际参数的随机采样，独立于 motor_model_enabled
+    thrust_coefficient: false
+    motor_time_constant: false

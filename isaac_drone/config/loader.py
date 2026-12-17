@@ -1,7 +1,7 @@
 """Strict YAML loading with ``extends`` composition and dotted command-line overrides.
 
 * Duplicate keys, non-string keys and YAML errors are rejected.
-* ``extends: <path>`` (relative to the file) loads a parent first. Child
+* ``extends`` loads a path or a list of paths relative to the current file, left to right. Child
   mappings merge recursively into the parent; lists and scalars replace. A
   child mapping whose ``kind`` differs from the parent's replaces it entirely,
   so switching ``trajectory``/``controller`` kinds never inherits stale params.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from isaac_drone.core.validation import ConfigurationError
+from isaac_drone.common.validation import ConfigurationError
 
 
 class _UniqueLoader(yaml.SafeLoader):
@@ -74,9 +74,13 @@ def load_yaml_tree(path, _chain=()) -> dict:
     parent = data.pop("extends", None)
     if parent is None:
         return data
-    if not isinstance(parent, str) or not parent:
-        raise ConfigurationError(f"{path}: extends must be a relative or absolute file path")
-    return merge(load_yaml_tree(path.parent / parent, (*_chain, path)), data)
+    paths = parent if isinstance(parent, list) else [parent]
+    if not paths or any(not isinstance(item, str) or not item.strip() for item in paths):
+        raise ConfigurationError(f"{path}: extends must be a file path or a nonempty list of paths")
+    result = {}
+    for item in paths:
+        result = merge(result, load_yaml_tree(path.parent / item, (*_chain, path)))
+    return merge(result, data)
 
 
 def apply_override(config: dict, assignment: str) -> None:

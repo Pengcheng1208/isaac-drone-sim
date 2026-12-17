@@ -1,0 +1,11 @@
+limits:
+  max_tilt_rad: 1.3962634015954636      # 80°：最快 helix 名义倾角约 68°，其余留给反馈
+  max_yaw_rate_rad_s: 6.283185307179586  # tangent 机头巡航偏航速率约 5 rad/s
+
+controller:
+  # 2026-10-20 在 Isaac 里按无扰动 helix 调的位置环 PID（电机模型关、无失配；见 runs/ou_std_sweep_1020/pid_tuning）：
+  # 同一时刻螺旋段误差随 D 单调下降（kd 7→40：6.5→3.0 mm），但 OU 力 σ=2 N 时电机饱和随 D 急增（kd 9：1.1%，20：14%，40：44%），
+  # 取不明显饱和的 kd 9；kp 对无扰动误差几乎无影响，取 20 使螺旋段最大误差和 z 误差最小；ki 越小越好，取测试的最小值（积分仍开）
+  position_kp: [20.0, 20.0, 16.0] # P [s^-2]
+  velocity_kd: [9.0, 9.0, 7.0]    # D [s^-1]
+  position_ki: [2.0, 2.0, 0.5]    # I [s^-3]

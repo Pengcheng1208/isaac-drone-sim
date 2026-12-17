@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from isaac_drone.core.validation import finite_array
+from isaac_drone.common.validation import finite_array
 
 TARGET_COLOR = (0.10, 0.85, 0.30)
 FLOWN_COLOR = (1.00, 0.35, 0.05)

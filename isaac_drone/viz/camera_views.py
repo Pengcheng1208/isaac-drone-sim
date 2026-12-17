@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from isaac_drone.core.validation import finite_array
+from isaac_drone.common.validation import finite_array
 
 
 class RecordingViews:

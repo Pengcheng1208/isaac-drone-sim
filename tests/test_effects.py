@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from isaac_drone.core.types import VehicleState
-from isaac_drone.effects import (
+from isaac_drone.common.types import VehicleState
+from isaac_drone.environment import (
     BodyDrag,
     ConstantWrench,
     EffectsPipeline,

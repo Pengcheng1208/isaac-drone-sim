@@ -4,11 +4,11 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from support.synthetic import SyntheticBackend
 
+from isaac_drone.common.types import TrajectorySetpoint, VehicleState
 from isaac_drone.config import HELIX_CONFIG, load_config, validate_config
-from isaac_drone.core.types import TrajectorySetpoint, VehicleState
-from isaac_drone.runtime import MotionControlLoop
-from isaac_drone.sim.synthetic import SyntheticBackend
+from isaac_drone.experiments import MotionControlLoop
 from isaac_drone.trajectories.completion import CompletionMonitor
 
 

@@ -4,16 +4,9 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from support.synthetic import SyntheticBackend
 
-from isaac_drone.config import load_config
-from isaac_drone.control import (
-    CONTROLLERS,
-    AllocationResult,
-    BoundedAllocator,
-    ControllerDiagnostics,
-    GeometricController,
-)
-from isaac_drone.core.rotations import (
+from isaac_drone.common.rotations import (
     desired_attitude_kinematics,
     hat,
     normalized_derivatives,
@@ -21,10 +14,17 @@ from isaac_drone.core.rotations import (
     rotation_log,
     vee,
 )
-from isaac_drone.core.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
-from isaac_drone.core.validation import ConfigurationError
-from isaac_drone.runtime import MotionControlLoop
-from isaac_drone.sim.synthetic import SyntheticBackend
+from isaac_drone.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
+from isaac_drone.common.validation import ConfigurationError
+from isaac_drone.config import load_config
+from isaac_drone.controllers import (
+    CONTROLLERS,
+    AllocationResult,
+    BoundedAllocator,
+    ControllerDiagnostics,
+    GeometricController,
+)
+from isaac_drone.experiments import MotionControlLoop
 
 
 def config(**overrides):

@@ -17,6 +17,11 @@ import math
 import numpy as np
 
 
+def smooth_start(elapsed_s: float, duration_s: float) -> float:
+    """Start the motors with the same smooth ramp used for segment transitions."""
+    return float(_progress_derivatives(elapsed_s / duration_s, duration_s)[0])
+
+
 def _progress_derivatives(u: float, duration_s: float) -> np.ndarray:
     """Return S and d^kS/dt^k (k=1..4), exactly zero outside transition.
 

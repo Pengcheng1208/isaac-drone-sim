@@ -3,7 +3,8 @@
 Importing this package imports no simulator. See docs/configuration.md.
 """
 
-from isaac_drone.core.validation import ConfigurationError
+from isaac_drone.common.validation import ConfigurationError
+from isaac_drone.uncertainty import seed_for
 
 from .loader import apply_override, load_yaml_tree, merge
 from .schema import (
@@ -12,12 +13,14 @@ from .schema import (
     DEFAULT_ESTIMATION,
     DEFAULT_RECORDING,
     DEFAULT_SENSORS,
+    EXPERIMENT_CONFIG,
     HELIX_CONFIG,
     REPO_ROOT,
     SCHEMA_VERSION,
     assert_flight_ready,
     load_config,
     resolve_asset,
+    resolve_config,
     validate_config,
 )
 
@@ -27,6 +30,7 @@ __all__ = [
     "DEFAULT_ESTIMATION",
     "DEFAULT_RECORDING",
     "DEFAULT_SENSORS",
+    "EXPERIMENT_CONFIG",
     "HELIX_CONFIG",
     "REPO_ROOT",
     "SCHEMA_VERSION",
@@ -37,5 +41,7 @@ __all__ = [
     "load_yaml_tree",
     "merge",
     "resolve_asset",
+    "resolve_config",
+    "seed_for",
     "validate_config",
 ]

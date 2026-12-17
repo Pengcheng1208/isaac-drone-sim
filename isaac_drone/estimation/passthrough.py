@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from isaac_drone.core.types import VehicleState
+from isaac_drone.common.types import VehicleState
 
 
 class TruthPassthrough:

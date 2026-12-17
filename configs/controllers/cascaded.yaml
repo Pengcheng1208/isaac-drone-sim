@@ -1,0 +1,4 @@
+controller:
+  architecture: cascaded
+  position: pid
+  attitude: geometric

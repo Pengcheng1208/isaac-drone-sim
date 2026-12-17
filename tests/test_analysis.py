@@ -1,15 +1,18 @@
-"""Run metrics, multi-run comparison and synthetic parameter sweeps on short real runs."""
+"""Run metrics, multi-run comparison and batch orchestration using CPU fixtures."""
 
 import json
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from support.synthetic import run_simulation
 
-from isaac_drone.analysis.compare import compare_runs, markdown_table
-from isaac_drone.analysis.metrics import METRIC_KEYS, compute_metrics, flatten
-from isaac_drone.analysis.summary import summarize_run
-from isaac_drone.analysis.sweep import grid_points, parse_grid, run_sweep
 from isaac_drone.config import HELIX_CONFIG, ConfigurationError, load_config
-from isaac_drone.sim.synthetic import run_simulation
+from isaac_drone.evaluation.compare import compare_runs, markdown_table
+from isaac_drone.evaluation.metrics import METRIC_KEYS, compute_metrics, flatten
+from isaac_drone.evaluation.summary import summarize_run
+from isaac_drone.experiments import batch
+from isaac_drone.experiments.batch import grid_points, parse_grid, run_sweep
 
 
 def fly(tmp_path, *overrides, config=None):
@@ -80,7 +83,18 @@ def test_sweep_validates_every_point_before_flying(tmp_path):
     assert not (tmp_path / "bad").exists()
 
 
-def test_sweep_runs_points_in_workers_and_ranks_them(tmp_path):
+def test_sweep_runs_points_in_workers_and_ranks_them(tmp_path, monkeypatch):
+    # Keep the numerical V5 regression without importing a second flight backend in production.
+    def flight(command, *, check):
+        path = Path(command[command.index("--run-dir") + 1])
+        overrides = [command[i + 1] for i, value in enumerate(command) if value == "--set"]
+        config = load_config(command[command.index("--config") + 1], overrides)
+        result = run_simulation(
+            config, figures=False, log=lambda *_: None, log_root=path.parent, directory_name=path.name
+        )
+        return SimpleNamespace(returncode=result.exit_code)
+
+    monkeypatch.setattr(batch, "subprocess", SimpleNamespace(run=flight))
     grid = parse_grid(["controller.position_kp=[[1.0,1.0,1.0],[4.0,4.0,2.5]]"])
     report = run_sweep(
         load_config.__defaults__[0],

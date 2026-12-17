@@ -1,6 +1,6 @@
 """What an ideal sensor would see, from the truth at both ends of one physics step.
 
-Frames follow ``isaac_drone.core.types``: world ENU (Z up), body FLU, body-to-world
+Frames follow ``isaac_drone.common.types``: world ENU (Z up), body FLU, body-to-world
 wxyz quaternions. Positions/velocities of ``VehicleState`` refer to the CoM, so a
 sensor mounted at ``lever_arm_b`` (its position relative to the CoM, body axes)
 sees the point kinematics derived here.
@@ -12,9 +12,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from isaac_drone.core.rotations import quaternion_slerp, quaternion_to_matrix
-from isaac_drone.core.types import VehicleState
-from isaac_drone.core.validation import finite_array
+from isaac_drone.common.rotations import quaternion_slerp, quaternion_to_matrix
+from isaac_drone.common.types import VehicleState
+from isaac_drone.common.validation import finite_array
 
 ATTITUDE_PAIRINGS = ("step_start", "midpoint")
 DEFAULT_ATTITUDE_PAIRING = "step_start"

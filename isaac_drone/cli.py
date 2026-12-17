@@ -12,13 +12,13 @@ import math
 import sys
 from pathlib import Path
 
-from isaac_drone.config import DEFAULT_CONFIG, load_config, resolve_asset, validate_config
+from isaac_drone.config import EXPERIMENT_CONFIG, load_config, resolve_asset, validate_config
 
 CAMERAS = ("overview", "follow", "top")
 
 
 def _config_arguments(parser):
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Experiment YAML (default: %(default)s)")
+    parser.add_argument("--config", type=Path, default=EXPERIMENT_CONFIG, help="Experiment YAML (default: %(default)s)")
     parser.add_argument(
         "--set",
         dest="overrides",
@@ -74,12 +74,16 @@ def build_parser():
     )
     run.add_argument(
         "--backend",
-        choices=("synthetic", "isaaclab"),
-        required=True,
-        help="synthetic: CPU rigid-body plant (seconds, no Isaac Sim); isaaclab: PhysX in Isaac Sim",
+        choices=("isaaclab",),
+        default="isaaclab",
+        help="Isaac Lab / PhysX (default)",
     )
     _config_arguments(run)
-    run.add_argument("--no-figures", action="store_true", help="Do not write PNG figures after the run")
+    run.add_argument("--run-dir", type=Path, help="Exact new output directory (refuses existing paths)")
+    plots = run.add_mutually_exclusive_group()
+    plots.add_argument("--figures", action="store_true", help="Generate PNG figures after this run")
+    plots.add_argument("--no-figures", action="store_false", dest="figures", help=argparse.SUPPRESS)
+    run.set_defaults(figures=False)
     run.add_argument(
         "--wait-for-start",
         action="store_true",
@@ -107,28 +111,15 @@ def build_parser():
     _config_arguments(audit)
     audit.add_argument("--asset", type=Path, help="Inspect this USD instead of vehicle.asset_path")
 
-    sweep = commands.add_parser(
-        "sweep",
-        help="Grid of synthetic runs over config values, ranked by a metric",
-        description="Cartesian product of --grid axes on the synthetic backend, run in "
-        "parallel; each point is a full run directory.",
-    )
+    from isaac_drone.experiments.batch import add_batch_arguments
+
+    sweep = commands.add_parser("sweep", help="Run an Isaac Sim batch or preview its experiment matrix")
     _config_arguments(sweep)
-    sweep.add_argument(
-        "--grid",
-        action="append",
-        required=True,
-        metavar="KEY.PATH=[V1,V2,...]",
-        help="One sweep axis (YAML list); repeat for more axes",
-    )
-    sweep.add_argument("--workers", type=int, help="Parallel worker processes (default: CPU count)")
-    sweep.add_argument(
-        "--rank",
-        default="position_error_rms_m",
-        help="Metric to sort by, ascending (default: %(default)s; per phase: helix.position_error_rms_m)",
-    )
-    sweep.add_argument("--output", type=Path, help="Sweep directory (default: runs/sweep_<MMDD-HHMM>)")
-    sweep.add_argument("--figures", action="store_true", help="Also write PNG figures for every point")
+    add_batch_arguments(sweep)
+
+    export = commands.add_parser("export", help="Export a recorded run to compressed HDF5")
+    export.add_argument("run_dir", type=Path)
+    export.add_argument("--output", type=Path, help="New file (default: <run>/signals.h5)")
 
     compare = commands.add_parser("compare", help="Metrics table and overlaid figures for several runs")
     compare.add_argument("run_dirs", nargs="+", type=Path, help="Run directories to compare")
@@ -174,13 +165,13 @@ def configure(args) -> dict:
 
 
 def _default_runs_dir(args) -> Path:
-    from isaac_drone.runtime.runner import REPO_ROOT
+    from isaac_drone.experiments.runner import REPO_ROOT
 
     return getattr(args, "runs_dir", None) or REPO_ROOT / "runs"
 
 
 def _validate_report(config, asset_path) -> dict:
-    from isaac_drone.telemetry.recorder import asset_hashes
+    from isaac_drone.recording.recorder import asset_hashes
 
     simulation = config["simulation"]
     return {
@@ -206,12 +197,12 @@ def main(argv=None) -> int:
         if unknown:
             parser.error("unrecognized arguments: " + " ".join(unknown))
         if command == "plot":
-            from isaac_drone.analysis.plots import latest_run, plot_run
+            from isaac_drone.evaluation.plots import latest_run, plot_run
 
             for path in plot_run(args.run_dir or latest_run(_default_runs_dir(args)), args.output):
                 print(path)
         else:
-            from isaac_drone.analysis.summary import latest_telemetry, summarize_run
+            from isaac_drone.evaluation.summary import latest_telemetry, summarize_run
 
             print(summarize_run(args.run_dir or latest_telemetry(_default_runs_dir(args))))
         return 0
@@ -221,7 +212,7 @@ def main(argv=None) -> int:
             parser.error("unrecognized arguments: " + " ".join(unknown))
         if args.last is not None and args.last < 1:
             parser.error("--last must be a positive integer")
-        from isaac_drone.analysis.catalog import format_table, list_runs, write_run_card
+        from isaac_drone.evaluation.catalog import format_table, list_runs, write_run_card
 
         rows = list_runs(_default_runs_dir(args))
         if args.video:
@@ -239,8 +230,8 @@ def main(argv=None) -> int:
     if command == "compare":
         if unknown:
             parser.error("unrecognized arguments: " + " ".join(unknown))
-        from isaac_drone.analysis.compare import compare_runs
-        from isaac_drone.telemetry.naming import available_path, stamp
+        from isaac_drone.evaluation.compare import compare_runs
+        from isaac_drone.recording.naming import available_path, stamp
 
         output = args.output or available_path(_default_runs_dir(args), f"compare_{stamp()}")
         report = compare_runs(args.run_dirs, output, labels=args.labels, phase=args.phase, figures=not args.no_figures)
@@ -251,20 +242,16 @@ def main(argv=None) -> int:
     if command == "sweep":
         if unknown:
             parser.error("unrecognized arguments: " + " ".join(unknown))
-        from isaac_drone.analysis.sweep import parse_grid, run_sweep
+        from isaac_drone.experiments.batch import run_batch_cli
 
-        base = list(args.overrides) + ([f"simulation.duration_s={args.duration}"] if args.duration else [])
-        report = run_sweep(
-            args.config,
-            parse_grid(args.grid),
-            base_overrides=base,
-            output_dir=args.output,
-            workers=args.workers,
-            rank=args.rank,
-            figures=args.figures,
-        )
-        print(report["table"])
-        print(f"\nSummary: {report['output_dir'] / 'summary.csv'}")
+        return run_batch_cli(args)
+
+    if command == "export":
+        if unknown:
+            parser.error("unrecognized arguments: " + " ".join(unknown))
+        from isaac_drone.datasets.export import export_run
+
+        print(export_run(args.run_dir, args.output))
         return 0
 
     config = configure(args)
@@ -273,8 +260,8 @@ def main(argv=None) -> int:
             parser.error("unrecognized arguments: " + " ".join(unknown))
         import json
 
-        from isaac_drone.runtime.runner import REPO_ROOT
-        from isaac_drone.sim.usd_audit import inspect as audit
+        from isaac_drone.experiments.runner import REPO_ROOT
+        from isaac_drone.simulation.usd_audit import inspect as audit
 
         path = args.asset or Path(config["vehicle"]["asset_path"])
         try:
@@ -289,7 +276,7 @@ def main(argv=None) -> int:
     if command == "validate":
         if unknown:
             parser.error("validate does not accept simulator arguments: " + " ".join(unknown))
-        from isaac_drone.telemetry.recorder import dump_json
+        from isaac_drone.recording.recorder import dump_json
 
         print(dump_json(_validate_report(config, asset_path)))
         return 0
@@ -297,12 +284,10 @@ def main(argv=None) -> int:
     if command == "run":
         if not math.isfinite(args.playback_speed) or args.playback_speed < 0:
             parser.error("--playback-speed must be finite and nonnegative")
-        if args.backend == "synthetic":
-            if unknown:
-                parser.error("the synthetic backend does not accept simulator arguments: " + " ".join(unknown))
-            from isaac_drone.sim.synthetic import run_simulation
-
-            return run_simulation(config, figures=not args.no_figures).exit_code
+        if args.run_dir is not None:
+            args.run_dir = args.run_dir.expanduser().absolute()
+            if args.run_dir.exists():
+                parser.error(f"--run-dir already exists: {args.run_dir}")
 
     # Isaac Lab: inspect, or run --backend isaaclab.
     try:
@@ -310,12 +295,14 @@ def main(argv=None) -> int:
     except ImportError as error:
         raise RuntimeError(
             "Use the installed Isaac Lab / Isaac Sim Python environment for this command; "
-            "plain Python supports validate, run --backend synthetic, plot and summarize"
+            "plain Python supports validate, plot, export and summarize"
         ) from error
     AppLauncher.add_app_launcher_args(subparsers[command])
     subparsers[command].set_defaults(device=config["simulation"]["device"])
+    run_dir = getattr(args, "run_dir", None)
     args = parser.parse_args(argv)
+    args.run_dir = run_dir
     config["simulation"]["device"] = args.device
-    from isaac_drone.sim.isaaclab.app import launch
+    from isaac_drone.simulation.isaaclab.app import launch
 
     return launch(args, config, asset_path, inspect_only=command == "inspect")

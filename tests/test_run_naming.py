@@ -6,11 +6,11 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
+from support.synthetic import run_simulation
 
 from isaac_drone.config import DEFAULT_CONFIG, HELIX_CONFIG, ConfigurationError, load_config
-from isaac_drone.runtime.hooks import VideoHook
-from isaac_drone.sim.synthetic import run_simulation
-from isaac_drone.telemetry.naming import (
+from isaac_drone.experiments.hooks import VideoHook
+from isaac_drone.recording.naming import (
     VIDEO_DIR,
     available_path,
     create_unique_directory,

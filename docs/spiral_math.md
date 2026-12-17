@@ -472,7 +472,7 @@ $$
 
 are diagnostic values summed about the center of mass of the whole vehicle and **are not submitted to the root body again as a whole**. Doing so would apply the force already submitted through the four rotors a second time. The true net force also includes terms solved by the physics engine such as gravity, contact and native damping, and should be told apart from the net force/torque derived from motion in the log.
 
-The implementation behind this section is `isaac_drone/sim/actuation.py`, `isaac_drone/sim/isaaclab/backend.py`, `isaac_drone/control/allocation.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
+The implementation behind this section is `isaac_drone/vehicle/motor.py`, `isaac_drone/simulation/isaaclab/backend.py`, `isaac_drone/vehicle/allocation.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
 
 ## 16. Minimum time: accelerate-cruise-decelerate time law and thrust envelope planning
 

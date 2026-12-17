@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from isaac_drone.core.params import Vec3
+from isaac_drone.common.params import Vec3
 
 from .base import TRAJECTORIES, SegmentedTrajectory
 
