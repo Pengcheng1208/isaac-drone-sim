@@ -7,12 +7,12 @@ from types import SimpleNamespace
 import pytest
 from support.synthetic import run_simulation
 
-from isaac_drone.config import HELIX_CONFIG, ConfigurationError, load_config
-from isaac_drone.evaluation.compare import compare_runs, markdown_table
-from isaac_drone.evaluation.metrics import METRIC_KEYS, compute_metrics, flatten
-from isaac_drone.evaluation.summary import summarize_run
-from isaac_drone.experiments import batch
-from isaac_drone.experiments.batch import grid_points, parse_grid, run_sweep
+from isaac_drone.a_infrastructure.config import HELIX_CONFIG, ConfigurationError, load_config
+from isaac_drone.b_experiments import batch
+from isaac_drone.b_experiments.batch import grid_points, parse_grid, run_sweep
+from isaac_drone.f_data.evaluation.compare import compare_runs, markdown_table
+from isaac_drone.f_data.evaluation.metrics import METRIC_KEYS, compute_metrics, flatten
+from isaac_drone.f_data.evaluation.summary import summarize_run
 
 
 def fly(tmp_path, *overrides, config=None):

@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from numpy.polynomial import Polynomial
 
-from isaac_drone.common.types import VehicleState
-from isaac_drone.common.validation import ConfigurationError
-from isaac_drone.trajectories import TRAJECTORIES, HelixTrajectory
-from isaac_drone.trajectories.timing import _progress_derivatives
+from isaac_drone.a_infrastructure.common.types import VehicleState
+from isaac_drone.a_infrastructure.common.validation import ConfigurationError
+from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES, HelixTrajectory
+from isaac_drone.c_flight_control.l1_trajectory.timing import _progress_derivatives
 
 
 def config(**changes):

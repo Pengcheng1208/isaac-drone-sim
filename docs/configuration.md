@@ -146,9 +146,9 @@ The phases are, in order, `takeoff` (vertical climb in place), `helix` (cylindri
 
 ## 6. Adding a controller or trajectory
 
-Both kinds of plugins consist of a parameter dataclass and a registered factory function. The parameters are strictly parsed by `isaac_drone.common.params` (which supports `float`, `int`, `bool`, `str`, `Literal`, `Vec3`, `X | None`, and so on), and range checks go in `__post_init__`.
+Both kinds of plugins consist of a parameter dataclass and a registered factory function. The parameters are strictly parsed by `isaac_drone.a_infrastructure.common.params` (which supports `float`, `int`, `bool`, `str`, `Literal`, `Vec3`, `X | None`, and so on), and range checks go in `__post_init__`.
 
-**Controller** (`isaac_drone/controllers/my_controller.py`; import it once in `controllers/__init__.py` to register it):
+**Controller** (`isaac_drone/c_flight_control/controllers/my_controller.py`; import it once in `isaac_drone/c_flight_control/controllers/__init__.py` to register it):
 
 ```python
 @dataclass(frozen=True)
@@ -170,7 +170,7 @@ def build(params, *, vehicle, limits):
 
 It is also possible to skip registration and pass a controller instance directly to `MotionControlLoop(config, backend, controller=...)`.
 
-**Trajectory**: a new trajectory needs to inherit from `SegmentedTrajectory`, implement `_build(position_w, yaw_rad)`, and return `(segment list, end position, end yaw)`. Each `Segment` needs to provide `setpoint(progress)` (which maps the progress and its 1st–4th derivatives to position through snap and yaw), the path length, the yaw change, and the duration (`None` means minimum-time). It then gets minimum-time planning, feasibility screening, phase division, the completion criterion, trajectory overlay display, and per-phase metrics automatically. See `trajectories/helix.py` for reference.
+**Trajectory**: a new trajectory needs to inherit from `SegmentedTrajectory`, implement `_build(position_w, yaw_rad)`, and return `(segment list, end position, end yaw)`. Each `Segment` needs to provide `setpoint(progress)` (which maps the progress and its 1st–4th derivatives to position through snap and yaw), the path length, the yaw change, and the duration (`None` means minimum-time). It then gets minimum-time planning, feasibility screening, phase division, the completion criterion, trajectory overlay display, and per-phase metrics automatically. See `isaac_drone/c_flight_control/l1_trajectory/helix.py` for reference.
 
 ## 7. Batch experiments
 
@@ -192,7 +192,7 @@ python -m isaac_drone sweep --config configs/03_tasks/helix.yaml \
 python -m isaac_drone compare runs/<A> runs/<B> --labels no_integral integral --phase helix
 ```
 
-Before a sweep starts, the configs of all points are validated. If a single point diverges, it is only recorded as failed and the sweep continues. The results are written to `runs/sweep_<MMDD-HHMM>/summary.{csv,json,md}`, sorted in ascending order of the `--rank` metric. The run directory of each point is `points/<index>/`, where the index is the `index` column in the summary. For metric names, see `isaac_drone/evaluation/metrics.py` (write the name directly for an overall metric, and `phase.metric` for a per-phase metric).
+Before a sweep starts, the configs of all points are validated. If a single point diverges, it is only recorded as failed and the sweep continues. The results are written to `runs/sweep_<MMDD-HHMM>/summary.{csv,json,md}`, sorted in ascending order of the `--rank` metric. The run directory of each point is `points/<index>/`, where the index is the `index` column in the summary. For metric names, see `isaac_drone/f_data/evaluation/metrics.py` (write the name directly for an overall metric, and `phase.metric` for a per-phase metric).
 
 ## 8. Migrating from schema_version 1
 

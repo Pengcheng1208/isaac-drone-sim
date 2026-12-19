@@ -17,10 +17,10 @@ from types import MethodType, SimpleNamespace
 
 import numpy as np
 
-from isaac_drone.common.rotations import quaternion_to_matrix
-from isaac_drone.common.types import MassProperties, VehicleState, Wrench
-from isaac_drone.common.validation import finite_array
-from isaac_drone.vehicle.motor import NativeRpsActuator, thrust_to_motor_speeds
+from isaac_drone.a_infrastructure.common.rotations import quaternion_to_matrix
+from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
+from isaac_drone.a_infrastructure.common.validation import finite_array
+from isaac_drone.d_simulation.vehicle.motor import NativeRpsActuator, thrust_to_motor_speeds
 from support.native_thruster import TRANSCRIBED_METHODS
 
 ROTOR_NAMES = ("back_left_prop", "back_right_prop", "front_left_prop", "front_right_prop")
@@ -272,9 +272,9 @@ class SyntheticDriver:
 
 def run_simulation(config: dict, *, figures: bool = True, log=print, log_root=None, hooks=(), directory_name=None):
     """Fly the configured mission once on the synthetic plant and record a standard run directory."""
-    from isaac_drone.experiments.hooks import FiguresHook, MetricsHook, RunCardHook
-    from isaac_drone.experiments.loop import MotionControlLoop
-    from isaac_drone.experiments.runner import run_experiment
+    from isaac_drone.b_experiments.hooks import FiguresHook, MetricsHook, RunCardHook
+    from isaac_drone.b_experiments.loop import MotionControlLoop
+    from isaac_drone.b_experiments.runner import run_experiment
 
     config = deepcopy(config)
     if config["recording"]["enabled"]:

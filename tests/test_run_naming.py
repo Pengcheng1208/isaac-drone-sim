@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import pytest
 from support.synthetic import run_simulation
 
-from isaac_drone.config import DEFAULT_CONFIG, HELIX_CONFIG, ConfigurationError, load_config
-from isaac_drone.experiments.hooks import VideoHook
-from isaac_drone.recording.naming import (
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, HELIX_CONFIG, ConfigurationError, load_config
+from isaac_drone.b_experiments.hooks import VideoHook
+from isaac_drone.f_data.recording.naming import (
     VIDEO_DIR,
     available_path,
     create_unique_directory,

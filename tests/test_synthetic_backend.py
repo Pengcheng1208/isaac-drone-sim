@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend
 
-from isaac_drone.common.types import Wrench
-from isaac_drone.config import load_config
+from isaac_drone.a_infrastructure.common.types import Wrench
+from isaac_drone.a_infrastructure.config import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 

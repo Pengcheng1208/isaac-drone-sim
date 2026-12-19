@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 import yaml
 
-from isaac_drone.config import (
+from isaac_drone.a_infrastructure.config import (
     DEFAULT_CONFIG,
     DEFAULT_RECORDING,
     HELIX_CONFIG,

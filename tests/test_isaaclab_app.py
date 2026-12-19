@@ -9,13 +9,13 @@ import types
 import numpy as np
 import pytest
 
-import isaac_drone.evaluation.plots as plots_module
-import isaac_drone.experiments.loop as loop_module
-import isaac_drone.simulation.isaaclab.app as app
-import isaac_drone.simulation.isaaclab.camera as camera_module
-import isaac_drone.viz.pacing as pacing_module
-import isaac_drone.viz.video as video_module
-from isaac_drone.config import DEFAULT_RECORDING, load_config
+import isaac_drone.b_experiments.loop as loop_module
+import isaac_drone.d_simulation.isaaclab.app as app
+import isaac_drone.d_simulation.isaaclab.camera as camera_module
+import isaac_drone.f_data.evaluation.plots as plots_module
+import isaac_drone.f_data.viz.pacing as pacing_module
+import isaac_drone.f_data.viz.video as video_module
+from isaac_drone.a_infrastructure.config import DEFAULT_RECORDING, load_config
 
 
 @pytest.fixture
@@ -191,9 +191,9 @@ def test_disabled_recording_does_not_import_or_construct_video_resources(runtime
 
     def guard(name, *args, **kwargs):
         assert name not in {
-            "isaac_drone.viz.video",
-            "isaac_drone.viz.camera_views",
-            "isaac_drone.simulation.isaaclab.camera",
+            "isaac_drone.f_data.viz.video",
+            "isaac_drone.f_data.viz.camera_views",
+            "isaac_drone.d_simulation.isaaclab.camera",
         }
         return original_import(name, *args, **kwargs)
 

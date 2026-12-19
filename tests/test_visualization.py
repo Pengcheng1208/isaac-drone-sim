@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import VehicleState
-from isaac_drone.trajectories import TRAJECTORIES
-from isaac_drone.viz.overlay import PathOverlay, PathTrail, dash_segments, resample_by_arc_length
+from isaac_drone.a_infrastructure.common.types import VehicleState
+from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
+from isaac_drone.f_data.viz.overlay import PathOverlay, PathTrail, dash_segments, resample_by_arc_length
 
 
 def helix():

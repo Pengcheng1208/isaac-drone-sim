@@ -2,7 +2,7 @@
 
 import pytest
 
-from isaac_drone.viz.pacing import RealTimePacer
+from isaac_drone.f_data.viz.pacing import RealTimePacer
 
 
 class FakeClock:

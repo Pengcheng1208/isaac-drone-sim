@@ -6,8 +6,8 @@ position, velocity, acceleration, motor speeds, force, torque, and position erro
 - `telemetry.jsonl`: keeps the full pre-step/post-step states, control inputs, actual actuator states, and the basic data. It also records the synthesized sensor readings `sensors` and the state estimation `estimation` for each step (see "Sensor readings and state estimation").
 - `telemetry_schema.json`: the mapping between CSV columns and JSON fields, with units, reference frames, sampling times, and source descriptions.
 - `config.json` / `metadata.json`: the actual config (with `extends` and `--set` already expanded), backend description, USD layer hashes (isaaclab), vehicle properties, model limits, the mission phase schedule `mission_phases`, the git commit, and the command-line `provenance`.
-- `metrics.json`: overall and per-phase metrics computed from `telemetry.jsonl` (`isaac_drone/evaluation/metrics.py`), shared by `summarize`, `compare`, and `sweep`.
-- `README.md`: the run card, generated from the files above (`isaac_drone/evaluation/catalog.py`). It contains the command line, code version, full physics settings, videos, results, per-phase metrics, and all plots. `python -m isaac_drone runs` lists all runs using the same information.
+- `metrics.json`: overall and per-phase metrics computed from `telemetry.jsonl` (`isaac_drone/f_data/evaluation/metrics.py`), shared by `summarize`, `compare`, and `sweep`.
+- `README.md`: the run card, generated from the files above (`isaac_drone/f_data/evaluation/catalog.py`). It contains the command line, code version, full physics settings, videos, results, per-phase metrics, and all plots. `python -m isaac_drone runs` lists all runs using the same information.
 
 ## Version6 sampling and export
 

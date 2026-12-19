@@ -1,10 +1,10 @@
-"""ARL-Robot-1 motion control with explicit SI and CoM contracts.
+"""ARL-Robot-1 flight software. Importing this package does not start Isaac Sim."""
 
-Pluggable trajectories (``isaac_drone.trajectories``), controllers
-(``isaac_drone.controllers``) and physics backends (``isaac_drone.simulation``) run in one
-control loop (``isaac_drone.experiments``); ``python -m isaac_drone`` is the entry
-point. Importing this package does not start Isaac Sim or import Torch/Warp.
-See docs/configuration.md and docs/architecture.md.
-"""
+import sys
+
+from .a_infrastructure import legacy_sim as sim
+
+# V5 viewer scripts use "from isaac_drone.sim.isaaclab import app".
+sys.modules[__name__ + ".sim"] = sim
 
 __version__ = "0.3.0"

@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import MassProperties, VehicleState
-from isaac_drone.config import (
+from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState
+from isaac_drone.a_infrastructure.config import (
     EXPERIMENT_CONFIG,
     HELIX_CONFIG,
     ConfigurationError,
@@ -13,7 +13,7 @@ from isaac_drone.config import (
     resolve_config,
     seed_for,
 )
-from isaac_drone.sensors import build_sensor_suite
+from isaac_drone.e_sensing.sensors import build_sensor_suite
 
 MASTER = "uncertainty.enabled=true"
 

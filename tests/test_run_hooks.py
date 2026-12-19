@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend
 
-from isaac_drone.config import load_config
-from isaac_drone.experiments.hooks import PathOverlayHook
-from isaac_drone.experiments.loop import MotionControlLoop
-from isaac_drone.viz.overlay import PathTrail
+from isaac_drone.a_infrastructure.config import load_config
+from isaac_drone.b_experiments.hooks import PathOverlayHook
+from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.f_data.viz.overlay import PathTrail
 
 ROOT = Path(__file__).resolve().parents[1]
 

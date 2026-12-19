@@ -8,9 +8,9 @@ import json
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
-from isaac_drone.recording import BASIC_CSV_COLUMNS, RunRecorder
-from isaac_drone.recording.measurements import build_basic_record
+from isaac_drone.a_infrastructure.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
+from isaac_drone.f_data.recording import BASIC_CSV_COLUMNS, RunRecorder
+from isaac_drone.f_data.recording.measurements import build_basic_record
 
 
 def config(flush=1):

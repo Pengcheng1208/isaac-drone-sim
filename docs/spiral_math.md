@@ -1,6 +1,6 @@
 # Trajectory and Control Derivation for the 3D Cylindrical Helix Climb
 
-This implementation generates a **three-dimensional cylindrical helix with constant radius that rotates about a vertical axis and climbs continuously**. Its horizontal projection is a circle, its height keeps increasing, and the radius does not grow with time. The trajectory is implemented by `HelixTrajectory` in `isaac_drone/trajectories/helix.py` (a subclass of `SegmentedTrajectory` with two segments, `takeoff` and `helix`), and the matching config is `trajectory: {kind: helix, ...}` (the file name spiral_math is kept for historical reasons).
+This implementation generates a **three-dimensional cylindrical helix with constant radius that rotates about a vertical axis and climbs continuously**. Its horizontal projection is a circle, its height keeps increasing, and the radius does not grow with time. The trajectory is implemented by `HelixTrajectory` in `isaac_drone/c_flight_control/l1_trajectory/helix.py` (a subclass of `SegmentedTrajectory` with two segments, `takeoff` and `helix`), and the matching config is `trajectory: {kind: helix, ...}` (the file name spiral_math is kept for historical reasons).
 
 What is derived here is the control reference. The actual flight path will deviate from it because the real motion is also affected by the full rigid-body dynamics, control error, motor lag, thrust saturation, ground contact and any enabled disturbances. The parameters and examples below are set for this task; they are not calibration results from the real ARL vehicle.
 
@@ -280,7 +280,7 @@ The bounded allocator then distributes the desired force/torque into a target fo
 The example settings are: spin-up 2 s; takeoff in place by 1 m in 4 s; a helix phase with radius 1 m, 2 turns and an extra climb of 3 m in 24 s. The motion reference enters the permanent hold after 30 s, and the end point is 4 m above the initial actual center of mass. The helix path length is about 12.92 m and the peak speed is about 1.325 m/s; in tangent mode the peak helix yaw rate is about 1.289 rad/s. These values still need to be adjusted against the motor capability, the tilt limit and the validation results; they are not a finished calibration on the real vehicle.
 
 ```python
-from isaac_drone.trajectories import build_trajectory
+from isaac_drone.c_flight_control.l1_trajectory import build_trajectory
 
 trajectory = build_trajectory(config["trajectory"])   # {kind: helix, ...}
 trajectory.reset(actual_initial_state, start_time_s=spin_up_s)
@@ -472,11 +472,11 @@ $$
 
 are diagnostic values summed about the center of mass of the whole vehicle and **are not submitted to the root body again as a whole**. Doing so would apply the force already submitted through the four rotors a second time. The true net force also includes terms solved by the physics engine such as gravity, contact and native damping, and should be told apart from the net force/torque derived from motion in the log.
 
-The implementation behind this section is `isaac_drone/vehicle/motor.py`, `isaac_drone/simulation/isaaclab/backend.py`, `isaac_drone/vehicle/allocation.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
+The implementation behind this section is `isaac_drone/d_simulation/vehicle/motor.py`, `isaac_drone/d_simulation/isaaclab/backend.py`, `isaac_drone/c_flight_control/l4_allocation/allocator.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
 
 ## 16. Minimum time: accelerate-cruise-decelerate time law and thrust envelope planning
 
-When `takeoff_duration_s` or `helix_duration_s` is `null`, the geometric path of that phase stays the same (a vertical line segment, or the helix of Section 4). Only the progress $\sigma(t)\in[0,1]$ is replaced by the time law below, and after reset `isaac_drone/trajectories/min_time.py` computes the shortest duration from the actual vehicle parameters. The goal of the planning is to finish this phase in the shortest time; thrust utilization is a constraint, not the goal.
+When `takeoff_duration_s` or `helix_duration_s` is `null`, the geometric path of that phase stays the same (a vertical line segment, or the helix of Section 4). Only the progress $\sigma(t)\in[0,1]$ is replaced by the time law below, and after reset `isaac_drone/c_flight_control/l1_trajectory/min_time.py` computes the shortest duration from the actual vehicle parameters. The goal of the planning is to finish this phase in the shortest time; thrust utilization is a constraint, not the goal.
 
 ### 16.1 Time law
 

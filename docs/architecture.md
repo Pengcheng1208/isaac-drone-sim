@@ -4,42 +4,48 @@ This project is based on the local ARL USD and the current `IsaacLab/` source co
 
 ## 1. Data flow and directories
 
+The [source guide](../isaac_drone/README.md) maps the six packages and the four control layers. The CLI reads the experiment YAML, then the Isaac Lab launcher builds the scene and supplies the physics driver. A single flight uses the following sequence.
+
 ```text
-configs/04_experiments/*.yaml (inherited with extends + overridden with --set)
-        │
-        ├── simulation/isaaclab: USD and PhysX mass, center of mass, inertia and geometry
-        │
-        └── experiments.runner.run_experiment (stepping, recording, hooks)
-              └── experiments.MotionControlLoop (once per physics step)
-                    ├── trajectories: position, velocity, acceleration, jerk, snap, yaw and its derivatives of the segmented trajectory; holds the start point during spin-up
-                    ├── sensors: at the end of the step, IMU/magnetometer/barometer/GPS readings are synthesized from the ground truth at the start/end of the step (MATLAB error models, delay queues)
-                    ├── StateProvider: direct truth feedback. Shadow and closed-loop estimation require a sensor filter (pending).
-                    ├── controllers: position PID → attitude reference → SO(3) torque, or a registered full-state controller
-                    ├── vehicle.allocation.BoundedAllocator: bounded thrust target for each rotor [N]
-                    ├── environment: constant/OU wrench, wind and drag, plus gyroscopic torque in the loop
-                    └── backend: RPS motor dynamics (off by default) → force applied to each rotor separately → physics step
-              Hooks: trajectory overlay, optional video and pacing, metrics.json, optional PNG plots
+a_infrastructure/cli.py
+  d_simulation/isaaclab/app.py
+    b_experiments/runner.py   run_experiment()
+      loop.prepare_step()     read feedback and update the controller on control ticks
+        c_flight_control/l1_trajectory    sample the reference
+        c_flight_control/l2_position      compute the limited thrust vector
+        c_flight_control/l3_attitude      compute collective thrust and torque
+        c_flight_control/l4_allocation    allocate rotor thrusts for a wrench command
+        d_simulation                      apply motor commands and external loads
+      driver.step()           advance PhysX
+      loop.finish_step()      read the next state and sample sensors in e_sensing
+      f_data/recording        write the step record
 ```
+
+The four layers describe the cascaded baseline. A controller that supplies rotor thrusts directly bypasses the wrench allocator. The simulation still enforces the thrust limits. Sensor sampling and controller updates can run at different rates.
 
 | Directory/file | Responsibility |
 |---|---|
-| `isaac_drone/common/` | Shared definitions of state, center-of-mass inertia, trajectory and force/torque (`types`); SO(3) math (`rotations`); numerical checks; plugin parameter parsing (`params`) and registry (`registry`) |
-| `isaac_drone/config/` | Strict YAML parsing, `extends` merging, `--set` overrides, checks for duplicate/unknown fields, validation of physical quantities and of relations between fields, local asset checks |
-| `isaac_drone/trajectories/` | `SegmentedTrajectory` framework, hold, C4 three-dimensional cylindrical helix, time laws, minimum-time planning, feasibility screening, completion criterion at the end point |
-| `isaac_drone/controllers/` | Controller interface, registry, cascaded position PID, attitude reference and SO(3) torque |
-| `isaac_drone/vehicle/` | Nominal model, bounded allocation and motor dynamics |
-| `isaac_drone/uncertainty/` | Per-parameter switches and random seeds |
-| `isaac_drone/environment/` | Constant external force/torque, OU random disturbance, wind field, gusts, drag from relative airflow; combining disturbances, application points and frame conversion, time windows |
-| `isaac_drone/sensors/` | Noise processes (white noise, random walk, Gauss-Markov, MATLAB decay recursion), the `imuSensor` error chain (`triaxial`), ground-truth kinematics and specific force within a step (`truth`), the four sensors, management of sample rates/delays/random streams (`suite`) |
-| `isaac_drone/estimation/` | Estimator interface, state-source selection and error definitions. Truth passthrough exists only in `tests/support/`. |
-| `isaac_drone/experiments/` | Control and physics scheduling, runner, hooks, batch and resume |
-| `isaac_drone/simulation/` | Isaac Sim driver and offline USD checks |
-| `isaac_drone/simulation/isaaclab/` | Isaac Lab API, quaternion conversion, extraction of the real geometry/inertia, native motors and force application (`backend`); scene, driver, refreshing the streaming UI (`app`); standalone camera capture (`camera`) |
-| `isaac_drone/recording/` | Actual motion data at each step, full angular momentum differencing, position error and the separation of force/torque stages (`measurements`); config snapshot, asset layer hashes, JSONL/CSV and the field schema (`recorder`) |
-| `isaac_drone/viz/` | Trajectory overlay geometry, wall-clock pacing, camera framing, synchronized multi-view encoding |
-| `isaac_drone/evaluation/` | Metrics, per-phase summaries, comparison and plotting |
-| `isaac_drone/datasets/` | Offline HDF5 export |
-| `isaac_drone/cli.py` | Command line for flight, inspection, batches, analysis and export |
+| `isaac_drone/a_infrastructure/assets.py` | Local USD paths and cloud asset fallback |
+| `isaac_drone/a_infrastructure/cli.py` | Command line for flight, inspection, batches, analysis and export |
+| `isaac_drone/a_infrastructure/common/` | Shared definitions of state, center-of-mass inertia, trajectory and force/torque (`types`); SO(3) math (`rotations`); numerical checks; plugin parameter parsing (`params`) and registry (`registry`) |
+| `isaac_drone/a_infrastructure/config/` | Strict YAML parsing, `extends` merging, `--set` overrides, checks for duplicate/unknown fields, validation of physical quantities and of relations between fields, local asset checks |
+| `isaac_drone/b_experiments/` | Control and physics scheduling, runner, hooks, batch and resume |
+| `isaac_drone/b_experiments/uncertainty.py` | Per-parameter switches and random seeds |
+| `isaac_drone/c_flight_control/controllers/` | Controller interface, registry and composition of the position and attitude loops |
+| `isaac_drone/c_flight_control/l1_trajectory/` | `SegmentedTrajectory` framework, hold, C4 three-dimensional cylindrical helix, time laws, minimum-time planning, feasibility screening, completion criterion at the end point |
+| `isaac_drone/c_flight_control/l2_position/` | Position PID, integral limits, anti-windup and thrust-vector shaping |
+| `isaac_drone/c_flight_control/l3_attitude/` | Desired attitude, angular rates and geometric torque control |
+| `isaac_drone/c_flight_control/l4_allocation/` | Bounded allocation of the requested body wrench to four rotor thrusts |
+| `isaac_drone/d_simulation/` | Isaac Sim driver and offline USD checks |
+| `isaac_drone/d_simulation/environment/` | Constant external force/torque, OU random disturbance, wind field, gusts, drag from relative airflow; combining disturbances, application points and frame conversion, time windows |
+| `isaac_drone/d_simulation/isaaclab/` | Isaac Lab API, quaternion conversion, extraction of the real geometry/inertia, native motors and force application (`backend`); scene, driver, refreshing the streaming UI (`app`); standalone camera capture (`camera`) |
+| `isaac_drone/d_simulation/vehicle/` | Nominal vehicle parameters, thrust-to-speed conversion and motor dynamics |
+| `isaac_drone/e_sensing/estimation/` | Estimator interface, state-source selection and error definitions. Truth passthrough exists only in `tests/support/`. |
+| `isaac_drone/e_sensing/sensors/` | Noise processes (white noise, random walk, Gauss-Markov, MATLAB decay recursion), the `imuSensor` error chain (`triaxial`), ground-truth kinematics and specific force within a step (`truth`), the four sensors, management of sample rates/delays/random streams (`suite`) |
+| `isaac_drone/f_data/datasets/` | Offline HDF5 export |
+| `isaac_drone/f_data/evaluation/` | Metrics, per-phase summaries, comparison and plotting |
+| `isaac_drone/f_data/recording/` | Actual motion data at each step, full angular momentum differencing, position error and the separation of force/torque stages (`measurements`); config snapshot, asset layer hashes, JSONL/CSV and the field schema (`recorder`) |
+| `isaac_drone/f_data/viz/` | Trajectory overlay geometry, wall-clock pacing, camera framing, synchronized multi-view encoding |
 
 ## 2. Model parameters and where they come from
 
@@ -114,7 +120,7 @@ Each physics step runs in the following order:
 5. Call `sim.step()` and `robot.update(dt)`, and record the actual thruster output and state.
 6. At the end of the step, synthesize the sensor readings from the ground truth at the start/end of the step and pass them to the state provider's `update`; `read_state` only queries and does not advance anything. The readings of step k arrive before the controller reads the state in step k+1, so causality is preserved.
 
-The ground truth used by the sensor layer is defined in `sensors/truth.py`: the angular rate is the body angular rate at the end of the step, and the specific force is the average over the interval
+The ground truth used by the sensor layer is defined in `e_sensing/sensors/truth.py`: the angular rate is the body angular rate at the end of the step, and the specific force is the average over the interval
 
 $$
 f_b = R_{\text{pair}}^{\top}\left(\frac{\Delta v_w}{\Delta t} - g_w\right)
@@ -126,9 +132,9 @@ $$
 f_{\text{imu}} = f_b + \alpha_b \times r + \omega_b \times (\omega_b \times r)
 $$
 
-where `α_b` is obtained by differencing the world-frame angular velocity and then converting it to the body frame at the end of the step (the same as in `telemetry/measurements.py`), and `r` is the body-frame position of the mounting point relative to the center of mass. The GPS antenna position is `p + R r`, its velocity is `v + R(ω × r)`, and the barometer takes the world z of the mounting point.
+where `α_b` is obtained by differencing the world-frame angular velocity and then converting it to the body frame at the end of the step (the same as in `f_data/recording/measurements.py`), and `r` is the body-frame position of the mounting point relative to the center of mass. The GPS antenna position is `p + R r`, its velocity is `v + R(ω × r)`, and the barometer takes the world z of the mounting point.
 
-The error chain follows the Algorithms order of MATLAB `imuSensor` (`sensors/triaxial.py`): misalignment and constant bias, bias instability, white noise, random walk, temperature drift, gyroscope g-sensitivity, temperature scale factor, saturation, and quantization:
+The error chain follows the Algorithms order of MATLAB `imuSensor` (`e_sensing/sensors/triaxial.py`): misalignment and constant bias, bias instability, white noise, random walk, temperature drift, gyroscope g-sensitivity, temperature scale factor, saturation, and quantization:
 
 $$
 d = \Big[\tfrac{M}{100} a + b_0 + \beta_1 + \beta_2 + \beta_3 + (T-25)\,b_T + k_g f\Big]\Big(1 + \tfrac{T-25}{100}\,s_T\Big),\qquad
@@ -141,7 +147,7 @@ $$
 \beta_1(k) = e^{-\Delta t/\tau}\beta_1(k-1) + \sigma_B\sqrt{1-e^{-2\Delta t/\tau}}\,w(k)
 $$
 
-`s` is 2 (`double-sided`, the MATLAB default, which corresponds to the single-sided density in datasheets) or 1 (`single-sided`). `β₁` uses a Gauss-Markov process with stationary standard deviation `σ_B` = BiasInstability and correlation time `τ` in place of MATLAB's 1/f filter, and it is discretized exactly in the same way as `effects/stochastic.py`. The barometer and GPS follow `altimeterSensor` / `gpsSensor`:
+`s` is 2 (`double-sided`, the MATLAB default, which corresponds to the single-sided density in datasheets) or 1 (`single-sided`). `β₁` uses a Gauss-Markov process with stationary standard deviation `σ_B` = BiasInstability and correlation time `τ` in place of MATLAB's 1/f filter, and it is discretized exactly in the same way as `d_simulation/environment/stochastic.py`. The barometer and GPS follow `altimeterSensor` / `gpsSensor`:
 
 $$
 z_{\text{baro}} = z + b_0 + w\sqrt{\tfrac{f_s}{s}}\,N + \beta(k),\qquad
@@ -209,15 +215,15 @@ python -m isaac_drone run --backend isaaclab --visualizer none --duration 10
 
 `inspect` loads the actual PhysX properties, prints the allocation matrix/mass/inertia/sampled parameters, and then exits without running flight control. The code does not download the 29GB runtime environment automatically, and it does not switch to another vehicle model.
 
-WebRTC streaming uses `--livestream 1` (public network, with `PUBLIC_IP` giving the server IP). Isaac Lab 3.0 treats the streaming host as headless and does not call `app.update()` when stepping, so when streaming, `simulation/isaaclab/app.py` refreshes the Kit UI itself at every render step and turns off `playSimulations` during the refresh so that physics is not advanced an extra time. `--wait-for-start` keeps the UI refreshing after the scene loads without advancing physics, and the task starts only after Enter is pressed in the terminal.
+WebRTC streaming uses `--livestream 1` (public network, with `PUBLIC_IP` giving the server IP). Isaac Lab 3.0 treats the streaming host as headless and does not call `app.update()` when stepping, so when streaming, `d_simulation/isaaclab/app.py` refreshes the Kit UI itself at every render step and turns off `playSimulations` during the refresh so that physics is not advanced an extra time. `--wait-for-start` keeps the UI refreshing after the scene loads without advancing physics, and the task starts only after Enter is pressed in the terminal.
 
-Display, video recording, metrics and plotting are all hooks (`experiments/hooks.py`) of the runner (`experiments/runner.py`) and do not change physics stepping, control timing or logging. When there is a display (streaming or a local window), `DisplayHook` and `viz/pacing.py` align simulation time with the wall clock. The default `--playback-speed 1` plays in real time, and setting it to `0` turns the alignment off. At each render step, if the simulation is ahead, it waits; if refreshing the UI is slower than the frame interval and the simulation is more than 50 ms behind, that frame is skipped so that physics can catch up, but at least one frame is drawn every 0.25 s. The end event `finished.playback` records the wall-clock duration, the actual speed factor, the number of frames drawn/skipped and the average refresh time; if physics and recording are themselves slower than real time, this shows the lower speed factor that was actually reached. `viz/overlay.py` creates display-only USD geometry under `/World/Visuals` (without any physics/collision API): the green dashed line is the reference center-of-mass trajectory, the red solid line is the actual center-of-mass trajectory (one point for every 5 mm of movement, written at render frames), and the small green sphere is the reference point at the current time. `--no-path-overlay` turns the trajectory overlay off. With no display and no recording, this geometry is not created and there is no wall-clock alignment; the trajectory overlay can also be kept for off-screen recording.
+Display, video recording, metrics and plotting are all hooks (`b_experiments/hooks.py`) of the runner (`b_experiments/runner.py`) and do not change physics stepping, control timing or logging. When there is a display (streaming or a local window), `DisplayHook` and `f_data/viz/pacing.py` align simulation time with the wall clock. The default `--playback-speed 1` plays in real time, and setting it to `0` turns the alignment off. At each render step, if the simulation is ahead, it waits; if refreshing the UI is slower than the frame interval and the simulation is more than 50 ms behind, that frame is skipped so that physics can catch up, but at least one frame is drawn every 0.25 s. The end event `finished.playback` records the wall-clock duration, the actual speed factor, the number of frames drawn/skipped and the average refresh time; if physics and recording are themselves slower than real time, this shows the lower speed factor that was actually reached. `f_data/viz/overlay.py` creates display-only USD geometry under `/World/Visuals` (without any physics/collision API): the green dashed line is the reference center-of-mass trajectory, the red solid line is the actual center-of-mass trajectory (one point for every 5 mm of movement, written at render frames), and the small green sphere is the reference point at the current time. `--no-path-overlay` turns the trajectory overlay off. With no display and no recording, this geometry is not created and there is no wall-clock alignment; the trajectory overlay can also be kept for off-screen recording.
 
-Video recording (`VideoHook`) is not connected to `MotionControlLoop` or the dynamics backend. `--record-video` checks for the optional `imageio-ffmpeg` and the encoder before AppLauncher starts, and enables `enable_cameras` (the gym recording pipeline that comes with Isaac Lab is not started). `IsaacCameraRig` (`simulation/isaaclab/camera.py`) creates a separate camera and render product for each selected camera view; the overview is framed from the reference path, and follow/top are positioned from the actual center of mass at each step. Each capture updates the cameras together, calls `sim.forward()` to sync Fabric, then temporarily turns off `playSimulations` and refreshes Kit once to read all RGB images; the physics step is not called. These render products are paused between captures, and their resources are released on exit.
+Video recording (`VideoHook`) is not connected to `MotionControlLoop` or the dynamics backend. `--record-video` checks for the optional `imageio-ffmpeg` and the encoder before AppLauncher starts, and enables `enable_cameras` (the gym recording pipeline that comes with Isaac Lab is not started). `IsaacCameraRig` (`d_simulation/isaaclab/camera.py`) creates a separate camera and render product for each selected camera view; the overview is framed from the reference path, and follow/top are positioned from the actual center of mass at each step. Each capture updates the cameras together, calls `sim.forward()` to sync Fabric, then temporarily turns off `playSimulations` and refreshes Kit once to read all RGB images; the physics step is not called. These render products are paused between captures, and their resources are released on exit.
 
-`MultiViewRecorder` (`viz/video.py`) computes the sampling instants `index/fps` from integer frame indices, separately from `render_interval` and the wall-clock display throttling. Nothing is encoded while the cameras are being initialized or while waiting for input. Sampling starts at task t=0, images are taken at the physics step that reaches each sampling instant, and at the end only the sampling instants earlier than the end point are filled in. Each image is sent to both the separate MP4 files and `combined.mp4` at the same time, so the synchronized tiled video does not need time matching afterwards. The encoder uses streaming FFmpeg/H.264 ([imageio-ffmpeg provides the executable](https://github.com/imageio/imageio-ffmpeg)), so the raw frames of the whole experiment do not pile up in memory. `video_frames.jsonl` records the encoded frame index/video time/actual simulation sampling time; the finish/abort events record the frame count and encoding status of each file. On normal completion, simulation stop and exceptions (including Ctrl+C), the runner closes all hook resources in reverse order (cameras before encoders).
+`MultiViewRecorder` (`f_data/viz/video.py`) computes the sampling instants `index/fps` from integer frame indices, separately from `render_interval` and the wall-clock display throttling. Nothing is encoded while the cameras are being initialized or while waiting for input. Sampling starts at task t=0, images are taken at the physics step that reaches each sampling instant, and at the end only the sampling instants earlier than the end point are filled in. Each image is sent to both the separate MP4 files and `combined.mp4` at the same time, so the synchronized tiled video does not need time matching afterwards. The encoder uses streaming FFmpeg/H.264 ([imageio-ffmpeg provides the executable](https://github.com/imageio/imageio-ffmpeg)), so the raw frames of the whole experiment do not pile up in memory. `video_frames.jsonl` records the encoded frame index/video time/actual simulation sampling time; the finish/abort events record the frame count and encoding status of each file. On normal completion, simulation stop and exceptions (including Ctrl+C), the runner closes all hook resources in reverse order (cameras before encoders).
 
-By default the run results are written to `runs/<MMDD-HHMM>_<experiment>_<backend>[_video]/` (US Eastern time, `recording/naming.py`; `_2` is appended when the name already exists). The directory contains the config snapshot, the actual physical parameters, the schedule of task phases, the git commit, the command line and UTC start time, `telemetry.jsonl`, `basic.csv`, `telemetry_schema.json`, `metrics.json`, and the run card `README.md` generated from them (`evaluation/catalog.py`, also used by the `runs` summary table). The isaaclab backend also records the SHA256 of all local USD layers, and when recording succeeds it copies the tiled video to `runs/videos/<run directory name>.mp4`. By default one record is written per physics step (currently 200 Hz), including position, velocity, acceleration, the speeds of the four motors, force/torque and position error; the logs separate the desired value, the allocation result, the actual output of the native motors, the additional forces, and the net effect derived from the motion. The full fields and timing definitions are in [telemetry.md](telemetry.md).
+By default the run results are written to `runs/<MMDD-HHMM>_<experiment>_<backend>[_video]/` (US Eastern time, `f_data/recording/naming.py`; `_2` is appended when the name already exists). The directory contains the config snapshot, the actual physical parameters, the schedule of task phases, the git commit, the command line and UTC start time, `telemetry.jsonl`, `basic.csv`, `telemetry_schema.json`, `metrics.json`, and the run card `README.md` generated from them (`f_data/evaluation/catalog.py`, also used by the `runs` summary table). The isaaclab backend also records the SHA256 of all local USD layers, and when recording succeeds it copies the tiled video to `runs/videos/<run directory name>.mp4`. By default one record is written per physics step (currently 200 Hz), including position, velocity, acceleration, the speeds of the four motors, force/torque and position error; the logs separate the desired value, the allocation result, the actual output of the native motors, the additional forces, and the net effect derived from the motion. The full fields and timing definitions are in [telemetry.md](telemetry.md).
 
 The three-dimensional helix task is run with the following commands:
 
@@ -229,7 +235,7 @@ python -m isaac_drone run --backend isaaclab --config configs/03_tasks/helix.yam
 
 The start point is the real center of mass after reset. During the spin-up phase set by `vehicle.launch.spin_up_s`, the reference stays at the start point and the motor commands are scaled up by a smooth envelope. After that the reference goes through vertical takeoff in place, a constant-radius helix climb and a smooth deceleration, and finally holds at the end point indefinitely. The reference trajectory is C4 continuous and provides analytic fourth-order derivatives. The derivation and the constraints are explained in [spiral_math.md](spiral_math.md).
 
-Before running, the code checks hover feasibility under the actual thrust limits, the analytic maximum yaw rate, and the torque/tilt feasibility at the discrete reference sample points. These checks cannot replace a closed-loop test flight with finite motor response, contact and disturbances. `trajectories/completion.py` uses the real state at every physics step to check the continuous hover time, and a timeout failure is not overwritten by a state that arrives later. After the end point is reached normally, feedback control keeps running. `mission` in the JSONL gives the tolerances, the dwell time and the success/timeout status, and `finished.success` is the final result of the whole run.
+Before running, the code checks hover feasibility under the actual thrust limits, the analytic maximum yaw rate, and the torque/tilt feasibility at the discrete reference sample points. These checks cannot replace a closed-loop test flight with finite motor response, contact and disturbances. `c_flight_control/l1_trajectory/completion.py` uses the real state at every physics step to check the continuous hover time, and a timeout failure is not overwritten by a state that arrives later. After the end point is reached normally, feedback control keeps running. `mission` in the JSONL gives the tolerances, the dwell time and the success/timeout status, and `finished.success` is the final result of the whole run.
 
 ## 9. Scope of verification
 

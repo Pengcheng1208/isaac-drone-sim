@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend
 
-from isaac_drone.common.types import TrajectorySetpoint, VehicleState
-from isaac_drone.config import HELIX_CONFIG, load_config, validate_config
-from isaac_drone.experiments import MotionControlLoop
-from isaac_drone.trajectories.completion import CompletionMonitor
+from isaac_drone.a_infrastructure.common.types import TrajectorySetpoint, VehicleState
+from isaac_drone.a_infrastructure.config import HELIX_CONFIG, load_config, validate_config
+from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.c_flight_control.l1_trajectory.completion import CompletionMonitor
 
 
 def sample(time, **kwargs):

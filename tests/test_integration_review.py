@@ -5,9 +5,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import MassProperties, VehicleState, Wrench
-from isaac_drone.config import ConfigurationError, assert_flight_ready, load_config
-from isaac_drone.experiments import MotionControlLoop
+from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
+from isaac_drone.a_infrastructure.config import ConfigurationError, assert_flight_ready, load_config
+from isaac_drone.b_experiments.loop import MotionControlLoop
 
 
 def physical_matrix(axis=(0.0, 0.0, 1.0)):
@@ -158,7 +158,7 @@ def test_prepare_exception_cannot_retry_partly_advanced_plugin_state_without_res
 def test_backend_rejects_actual_incompatible_flags_independently_of_yaml(bad_flag, value):
     from types import SimpleNamespace
 
-    from isaac_drone.simulation.isaaclab.backend import ARLBackend
+    from isaac_drone.d_simulation.isaaclab.backend import ARLBackend
 
     backend = object.__new__(ARLBackend)
     backend.sim = None
@@ -176,7 +176,7 @@ def test_backend_rejects_actual_incompatible_flags_independently_of_yaml(bad_fla
 def test_backend_cannot_claim_flight_compatibility_without_physics_audit():
     from types import SimpleNamespace
 
-    from isaac_drone.simulation.isaaclab.backend import ARLBackend
+    from isaac_drone.d_simulation.isaaclab.backend import ARLBackend
 
     backend = object.__new__(ARLBackend)
     backend.sim = None

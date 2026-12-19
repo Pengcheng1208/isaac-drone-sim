@@ -6,9 +6,9 @@ from dataclasses import dataclass, replace
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
-from isaac_drone.common.validation import ConfigurationError
-from isaac_drone.controllers import (
+from isaac_drone.a_infrastructure.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
+from isaac_drone.a_infrastructure.common.validation import ConfigurationError
+from isaac_drone.c_flight_control.controllers import (
     CONTROLLERS,
     AllocationResult,
     FlightLimits,

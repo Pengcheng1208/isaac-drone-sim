@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend
 
-from isaac_drone.common.rotations import (
+from isaac_drone.a_infrastructure.common.rotations import (
     desired_attitude_kinematics,
     hat,
     normalized_derivatives,
@@ -14,17 +14,17 @@ from isaac_drone.common.rotations import (
     rotation_log,
     vee,
 )
-from isaac_drone.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
-from isaac_drone.common.validation import ConfigurationError
-from isaac_drone.config import load_config
-from isaac_drone.controllers import (
+from isaac_drone.a_infrastructure.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
+from isaac_drone.a_infrastructure.common.validation import ConfigurationError
+from isaac_drone.a_infrastructure.config import load_config
+from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.c_flight_control.controllers import (
     CONTROLLERS,
     AllocationResult,
     BoundedAllocator,
     ControllerDiagnostics,
     GeometricController,
 )
-from isaac_drone.experiments import MotionControlLoop
 
 
 def config(**overrides):

@@ -6,8 +6,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import MassProperties, VehicleState, Wrench
-from isaac_drone.config import (
+from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
+from isaac_drone.a_infrastructure.config import (
     HELIX_CONFIG,
     ConfigurationError,
     assert_flight_ready,
@@ -15,10 +15,10 @@ from isaac_drone.config import (
     resolve_asset,
     validate_config,
 )
-from isaac_drone.experiments import MotionControlLoop
-from isaac_drone.recording import RunRecorder
-from isaac_drone.trajectories import TRAJECTORIES
-from isaac_drone.trajectories.timing import HermiteTimeLaw
+from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
+from isaac_drone.c_flight_control.l1_trajectory.timing import HermiteTimeLaw
+from isaac_drone.f_data.recording import RunRecorder
 
 
 def test_default_config_has_explicit_source_and_local_usd():

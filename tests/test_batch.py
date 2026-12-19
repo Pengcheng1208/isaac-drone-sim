@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from isaac_drone.cli import main
-from isaac_drone.config import CONFIG_DIR, DEFAULT_CONFIG, ConfigurationError
-from isaac_drone.experiments import batch
+from isaac_drone.a_infrastructure.cli import main
+from isaac_drone.a_infrastructure.config import CONFIG_DIR, DEFAULT_CONFIG, ConfigurationError
+from isaac_drone.b_experiments import batch
 
 
 def run_cli(*argv):

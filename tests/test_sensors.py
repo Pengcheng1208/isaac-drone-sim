@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend
 
-from isaac_drone.common.rotations import matrix_to_quaternion, rotation_exp
-from isaac_drone.common.types import MassProperties, VehicleState
-from isaac_drone.config import DEFAULT_SENSORS, ConfigurationError, load_config, validate_config
-from isaac_drone.experiments import MotionControlLoop
-from isaac_drone.sensors import (
+from isaac_drone.a_infrastructure.common.rotations import matrix_to_quaternion, rotation_exp
+from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState
+from isaac_drone.a_infrastructure.config import DEFAULT_SENSORS, ConfigurationError, load_config, validate_config
+from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.e_sensing.sensors import (
     DecayingNoise,
     GaussMarkov,
     SensorSuite,
@@ -23,9 +23,9 @@ from isaac_drone.sensors import (
     sample_divisor,
     white_noise_std,
 )
-from isaac_drone.sensors.barometer import BarometerSensor
-from isaac_drone.sensors.gps import GpsSensor
-from isaac_drone.sensors.magnetometer import MagnetometerSensor
+from isaac_drone.e_sensing.sensors.barometer import BarometerSensor
+from isaac_drone.e_sensing.sensors.gps import GpsSensor
+from isaac_drone.e_sensing.sensors.magnetometer import MagnetometerSensor
 
 DT = 0.005
 GRAVITY = np.array([0.0, 0.0, -9.81])

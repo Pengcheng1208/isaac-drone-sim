@@ -18,8 +18,8 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend
 
-from isaac_drone.config import load_config
-from isaac_drone.experiments import MotionControlLoop
+from isaac_drone.a_infrastructure.config import load_config
+from isaac_drone.b_experiments.loop import MotionControlLoop
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = np.load(Path(__file__).parent / "data" / "golden_synthetic.npz")

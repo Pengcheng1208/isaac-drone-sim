@@ -6,9 +6,16 @@ import shutil
 import pytest
 from support.synthetic import run_simulation
 
-from isaac_drone.config import DEFAULT_CONFIG, HELIX_CONFIG, load_config
-from isaac_drone.evaluation import plots
-from isaac_drone.evaluation.catalog import CARD_FILE, describe_run, format_table, list_runs, run_card, settings_line
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, HELIX_CONFIG, load_config
+from isaac_drone.f_data.evaluation import plots
+from isaac_drone.f_data.evaluation.catalog import (
+    CARD_FILE,
+    describe_run,
+    format_table,
+    list_runs,
+    run_card,
+    settings_line,
+)
 
 IDEAL = ["effects.ou_wrench.enabled=false", "model_mismatch.mass_ratio=1.0"]
 PUSH = (
@@ -139,7 +146,7 @@ def test_runs_without_a_final_event_are_incomplete(tmp_path):
 
 
 def test_cli_lists_filters_and_writes_cards(tmp_path, capsys):
-    from isaac_drone.cli import main
+    from isaac_drone.a_infrastructure.cli import main
 
     first = fly(tmp_path)
     second = fly(tmp_path, config=HELIX_CONFIG)

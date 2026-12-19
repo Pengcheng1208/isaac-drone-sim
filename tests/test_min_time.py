@@ -5,13 +5,18 @@ import math
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import MassProperties, VehicleState
-from isaac_drone.common.validation import ConfigurationError
-from isaac_drone.controllers import FlightLimits
-from isaac_drone.trajectories import TRAJECTORIES
-from isaac_drone.trajectories.feasibility import nominal_requirement, validate_trajectory_feasibility
-from isaac_drone.trajectories.min_time import plan_minimum_time, timing_summary
-from isaac_drone.trajectories.timing import CruiseTimeLaw, HermiteTimeLaw, _progress_derivatives, _progress_integral
+from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState
+from isaac_drone.a_infrastructure.common.validation import ConfigurationError
+from isaac_drone.c_flight_control.controllers import FlightLimits
+from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
+from isaac_drone.c_flight_control.l1_trajectory.feasibility import nominal_requirement, validate_trajectory_feasibility
+from isaac_drone.c_flight_control.l1_trajectory.min_time import plan_minimum_time, timing_summary
+from isaac_drone.c_flight_control.l1_trajectory.timing import (
+    CruiseTimeLaw,
+    HermiteTimeLaw,
+    _progress_derivatives,
+    _progress_integral,
+)
 
 GRAVITY = np.array([0.0, 0.0, -9.81])
 LOWER, UPPER = np.full(4, 0.1), np.full(4, 10.0)

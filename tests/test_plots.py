@@ -9,8 +9,8 @@ import pytest
 
 pytest.importorskip("matplotlib")
 
-from isaac_drone.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
-from isaac_drone.evaluation.plots import (
+from isaac_drone.a_infrastructure.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
+from isaac_drone.f_data.evaluation.plots import (
     _tracking,
     latest_run,
     load_basic_csv,
@@ -19,8 +19,8 @@ from isaac_drone.evaluation.plots import (
     plot_run,
     wrap_settings,
 )
-from isaac_drone.recording import RunRecorder
-from isaac_drone.recording.measurements import build_basic_record
+from isaac_drone.f_data.recording import RunRecorder
+from isaac_drone.f_data.recording.measurements import build_basic_record
 
 HELIX = {"kind": "helix", "spiral": {"start_delay_s": 0.05, "takeoff_duration_s": 0.05, "spiral_duration_s": 0.1}}
 FIGURES = {

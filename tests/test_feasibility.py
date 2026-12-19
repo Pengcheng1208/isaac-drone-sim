@@ -5,11 +5,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from isaac_drone.common.rotations import desired_attitude_kinematics
-from isaac_drone.common.types import MassProperties, VehicleState
-from isaac_drone.controllers import FlightLimits
-from isaac_drone.trajectories import TRAJECTORIES, HoldTrajectory
-from isaac_drone.trajectories.feasibility import validate_trajectory_feasibility
+from isaac_drone.a_infrastructure.common.rotations import desired_attitude_kinematics
+from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState
+from isaac_drone.c_flight_control.controllers import FlightLimits
+from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES, HoldTrajectory
+from isaac_drone.c_flight_control.l1_trajectory.feasibility import validate_trajectory_feasibility
 
 
 def path(**changes):
@@ -124,7 +124,7 @@ def test_hover_capable_bounds_can_still_reject_dynamic_nominal_wrench():
 
 
 def test_complete_inertia_and_gyroscopic_torque_match_world_momentum_derivative(monkeypatch):
-    import isaac_drone.trajectories.feasibility as module
+    import isaac_drone.c_flight_control.l1_trajectory.feasibility as module
 
     original_allocate = module.BoundedAllocator.allocate
     requested = []

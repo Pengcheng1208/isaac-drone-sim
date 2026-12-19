@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend, run_simulation
 
-from isaac_drone.config import load_config
-from isaac_drone.evaluation.catalog import settings_line
-from isaac_drone.experiments import MotionControlLoop
+from isaac_drone.a_infrastructure.config import load_config
+from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.f_data.evaluation.catalog import settings_line
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ["effects.ou_wrench.enabled=false", "completion=null"]

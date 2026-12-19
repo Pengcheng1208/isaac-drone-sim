@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from support.synthetic import run_simulation
 
-from isaac_drone.config import EXPERIMENT_CONFIG, load_config
-from isaac_drone.datasets.export import export_run
-from isaac_drone.evaluation.metrics import compute_metrics, load_records
-from isaac_drone.recording import RunRecorder
+from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, load_config
+from isaac_drone.f_data.datasets.export import export_run
+from isaac_drone.f_data.evaluation.metrics import compute_metrics, load_records
+from isaac_drone.f_data.recording import RunRecorder
 
 
 @pytest.fixture

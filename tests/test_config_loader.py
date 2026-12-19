@@ -2,7 +2,7 @@
 
 import pytest
 
-from isaac_drone.config import (
+from isaac_drone.a_infrastructure.config import (
     DEFAULT_CONFIG,
     HELIX_CONFIG,
     ConfigurationError,
@@ -76,7 +76,7 @@ def test_overrides_parse_yaml_values_and_validate_the_result():
 
 
 def test_legacy_paths_preserve_task_and_experiment_behavior(tmp_path):
-    from isaac_drone.config import CONFIG_DIR, EXPERIMENT_CONFIG
+    from isaac_drone.a_infrastructure.config import CONFIG_DIR, EXPERIMENT_CONFIG
 
     old_task = CONFIG_DIR / "helix.yaml"
     old_experiment = CONFIG_DIR / "experiments/helix.yaml"
@@ -92,7 +92,7 @@ def test_legacy_paths_preserve_task_and_experiment_behavior(tmp_path):
 
 
 def test_all_layered_profiles_resolve_without_legacy_aliases(monkeypatch):
-    from isaac_drone.config import CONFIG_DIR, loader
+    from isaac_drone.a_infrastructure.config import CONFIG_DIR, loader
 
     monkeypatch.setattr(loader, "_LEGACY_PATHS", {})
     for profile in CONFIG_DIR.glob("0[34]_*/*.yaml"):

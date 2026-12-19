@@ -9,11 +9,17 @@ from support.passthrough import TruthPassthrough
 from support.synthetic import SyntheticBackend, run_simulation
 from test_golden_regression import assert_matches_golden, fly
 
-from isaac_drone.common.rotations import matrix_to_quaternion, rotation_exp
-from isaac_drone.common.types import VehicleState
-from isaac_drone.config import DEFAULT_SENSORS, HELIX_CONFIG, ConfigurationError, load_config, validate_config
-from isaac_drone.estimation import ESTIMATORS, attitude_errors, build_state_provider, estimation_errors
-from isaac_drone.experiments import MotionControlLoop
+from isaac_drone.a_infrastructure.common.rotations import matrix_to_quaternion, rotation_exp
+from isaac_drone.a_infrastructure.common.types import VehicleState
+from isaac_drone.a_infrastructure.config import (
+    DEFAULT_SENSORS,
+    HELIX_CONFIG,
+    ConfigurationError,
+    load_config,
+    validate_config,
+)
+from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.e_sensing.estimation import ESTIMATORS, attitude_errors, build_state_provider, estimation_errors
 
 QUIET = ["effects.ou_wrench.enabled=false"]
 

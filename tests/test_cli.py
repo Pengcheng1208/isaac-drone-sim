@@ -9,12 +9,12 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import yaml
 
-from isaac_drone.config import DEFAULT_RECORDING, ConfigurationError, load_config
+from isaac_drone.a_infrastructure.config import DEFAULT_RECORDING, ConfigurationError, load_config
 
 
 @pytest.fixture
 def cli():
-    import isaac_drone.cli as module
+    import isaac_drone.a_infrastructure.cli as module
 
     return module
 
@@ -85,7 +85,7 @@ def test_validate_never_imports_simulator_or_video_encoder(cli, monkeypatch, cap
 
     def guarded_import(name, *args, **kwargs):
         assert name.split(".")[0] not in {"isaaclab", "isaacsim", "omni", "pxr", "imageio_ffmpeg"}
-        assert name not in {"isaac_drone.viz.video", "isaac_drone.simulation.isaaclab.camera"}
+        assert name not in {"isaac_drone.f_data.viz.video", "isaac_drone.d_simulation.isaaclab.camera"}
         return real_import(name, *args, **kwargs)
 
     def no_process(*args, **kwargs):
@@ -134,11 +134,11 @@ def fake_launch(cli, monkeypatch):
     isaaclab_app = ModuleType("isaaclab.app")
     isaaclab_app.AppLauncher = AppLauncher
     isaaclab.app = isaaclab_app
-    recording = ModuleType("isaac_drone.viz.video")
+    recording = ModuleType("isaac_drone.f_data.viz.video")
     recording.ensure_video_dependencies = lambda: events.append("dependencies")
     monkeypatch.setitem(sys.modules, "isaaclab", isaaclab)
     monkeypatch.setitem(sys.modules, "isaaclab.app", isaaclab_app)
-    monkeypatch.setitem(sys.modules, "isaac_drone.viz.video", recording)
+    monkeypatch.setitem(sys.modules, "isaac_drone.f_data.viz.video", recording)
     monkeypatch.delenv("LIVESTREAM", raising=False)
 
     def run(app, config, asset_path, **kwargs):
@@ -148,7 +148,7 @@ def fake_launch(cli, monkeypatch):
         state.options = kwargs
         return 17
 
-    import isaac_drone.simulation.isaaclab.app as app
+    import isaac_drone.d_simulation.isaaclab.app as app
 
     monkeypatch.setattr(app, "run_simulation", run)
     state.recording = recording

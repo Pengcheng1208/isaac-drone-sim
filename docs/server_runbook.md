@@ -16,7 +16,7 @@ To use the model from this repository in the Isaac Sim Script Editor, use the co
 
 ```python
 import sys; sys.path.insert(0, "/home/ubuntu/isaac-drone-sim")
-from isaac_drone.assets import ARL_ROBOT_1_USD
+from isaac_drone.a_infrastructure.assets import ARL_ROBOT_1_USD
 ```
 
 ## Each flight

@@ -5,8 +5,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from isaac_drone.common.types import VehicleState
-from isaac_drone.environment import Gust, OUWrench, RotorGeometry, RotorWind, UniformGustWind, build_effects
+from isaac_drone.a_infrastructure.common.types import VehicleState
+from isaac_drone.d_simulation.environment import (
+    Gust,
+    OUWrench,
+    RotorGeometry,
+    RotorWind,
+    UniformGustWind,
+    build_effects,
+)
 
 DISABLED = {
     "wind": {"enabled": False},
