@@ -33,7 +33,7 @@ from isaac_drone.a_infrastructure.common.rotations import quaternion_to_matrix
 from isaac_drone.a_infrastructure.common.types import TrajectorySetpoint, VehicleState
 from isaac_drone.a_infrastructure.common.validation import finite_array, finite_scalar
 
-from .timing import PEAK_SLOPE, CruiseTimeLaw
+from .timing import PEAK_SLOPE, CruiseTimeLaw, HoverTimeLaw
 
 TRAJECTORIES = Registry("trajectory")
 HOLD_PHASE = "hold"
@@ -57,8 +57,8 @@ class Segment:
     """One geometric path piece.
 
     ``setpoint(progress)`` maps ``[sigma, sigma', sigma'', sigma''', sigma'''']``
-    to a full reference (position..snap, yaw and its rates). Yaw must be affine
-    in sigma, changing by ``yaw_change_rad`` over the segment, so the yaw rate
+    to a full reference (position..snap, yaw and its rates). An optional yaw-rate peak overrides the affine
+    estimate when heading alignment overlaps path acceleration. The affine rate
     peaks where sigma' does. ``revolutions`` (|turns| of a periodic path, else
     0) sets the sampling density for feasibility checks.
     """
@@ -67,8 +67,10 @@ class Segment:
     setpoint: Callable[[np.ndarray], TrajectorySetpoint]
     length_m: float
     yaw_change_rad: float
-    law: CruiseTimeLaw
+    law: CruiseTimeLaw | HoverTimeLaw
     revolutions: float = 0.0
+    yaw_rate_peak_rad_s: float | None = None
+    is_path: bool = False
 
 
 class SegmentedTrajectory:
@@ -188,6 +190,11 @@ class SegmentedTrajectory:
             )
         return result
 
+    def path_intervals(self) -> list[tuple[str, float, float]]:
+        """Only the experimental path, excluding the launch and both hover phases."""
+        names = {segment.name for segment in self.segments if segment.is_path}
+        return [(piece, float(start), float(end)) for phase, piece, start, end in self.law_segments() if phase in names]
+
     def timing_report(self) -> dict:
         """Phase boundaries plus each segment's law and peak speed along its path."""
         self._require_geometry()
@@ -197,7 +204,9 @@ class SegmentedTrajectory:
             phases[segment.name] = {
                 **law.describe(),
                 "max_tangential_acceleration_m_s2": (
-                    PEAK_SLOPE * segment.length_m * law.peak_rate / min(law.accelerate_s, law.decelerate_s)
+                    0.0
+                    if isinstance(law, HoverTimeLaw)
+                    else PEAK_SLOPE * segment.length_m * law.peak_rate / min(law.accelerate_s, law.decelerate_s)
                 ),
                 "path_length_m": segment.length_m,
                 "peak_speed_m_s": segment.length_m * law.peak_rate,

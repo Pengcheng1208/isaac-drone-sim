@@ -124,7 +124,7 @@ def build_parser():
     compare = commands.add_parser("compare", help="Metrics table and overlaid figures for several runs")
     compare.add_argument("run_dirs", nargs="+", type=Path, help="Run directories to compare")
     compare.add_argument("--labels", nargs="+", help="One label per run (default: directory names)")
-    compare.add_argument("--phase", help="Compare one mission phase (e.g. helix) instead of the whole run")
+    compare.add_argument("--phase", help="Compare one mission or path phase (e.g. cruise) instead of the whole run")
     compare.add_argument("--output", type=Path, help="Output directory (default: runs/compare_<MMDD-HHMM>)")
     compare.add_argument("--no-figures", action="store_true", help="Only write the table")
 
@@ -173,20 +173,21 @@ def _default_runs_dir(args) -> Path:
 
 
 def _validate_report(config, asset_path) -> dict:
+    from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES, FlightParams
     from isaac_drone.f_data.recording.recorder import asset_hashes
 
     simulation = config["simulation"]
     timing = {}
-    if config["trajectory"]["kind"] == "helix":
-        from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
-
-        _, params = TRAJECTORIES.parse(config["trajectory"], "trajectory")
-        takeoff, helix = params.time_laws()
+    kind, params = TRAJECTORIES.parse(config["trajectory"], "trajectory")
+    if isinstance(params, FlightParams):
+        takeoff, path = params.time_laws()
         timing = {
             "cruise_speed_m_s": params.cruise_speed_m_s,
             "max_tangential_acceleration_m_s2": params.max_tangential_acceleration_m_s2,
             "takeoff_s": takeoff.duration_s,
-            "helix": helix.describe(),
+            "start_hover_s": params.start_hover_s,
+            "entry_dwell_s": params.entry_dwell_s,
+            kind: path.describe(),
             "simulation_duration_s": simulation["duration_s"],
         }
     return {

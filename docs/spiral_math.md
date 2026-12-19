@@ -1,23 +1,24 @@
 # Trajectory and Control Derivation for the 3D Cylindrical Helix Climb
 
-This implementation generates a **three-dimensional cylindrical helix with constant radius that rotates about a vertical axis and climbs continuously**. Its horizontal projection is a circle, its height keeps increasing, and the radius does not grow with time. The trajectory is implemented by `HelixTrajectory` in `isaac_drone/c_flight_control/l1_trajectory/helix.py` (a subclass of `SegmentedTrajectory` with two segments, `takeoff` and `helix`), and the matching config is `trajectory: {kind: helix, ...}` (the file name spiral_math is kept for historical reasons).
+This implementation generates a **three-dimensional cylindrical helix with constant radius that rotates about a vertical axis and climbs continuously**. Its horizontal projection is a circle, its height keeps increasing, and the radius does not grow with time. The trajectory is implemented by `HelixTrajectory` in `isaac_drone/c_flight_control/l1_trajectory/helix.py` (a subclass of `FlightTrajectory` sharing `takeoff` and `start_hover` with the straight-line path), and the matching config is `trajectory: {kind: helix, ...}` (the file name spiral_math is kept for historical reasons).
 
 What is derived here is the control reference. The actual flight path will deviate from it because the real motion is also affected by the full rigid-body dynamics, control error, thrust saturation, ground contact and any enabled disturbances. The parameters and examples below are set for this task; they are not calibration results from the real ARL vehicle.
 
-## 1. Four phases starting from the actual center of mass
+## 1. Five phases starting from the actual center of mass
 
 `reset(initial_state)` records the actual center-of-mass position of the whole vehicle $p_0$, the actual heading and the simulation time $t_0$. Position always means the **center of mass of the whole vehicle**, not the origin of the USD root link. The current entry point places the body using the collision geometry bounds and an explicit ground clearance, and resets the velocity as configured. A ground-settling gate based on sustained contact or rest time is not implemented yet. If the linear or angular speed of the initial state exceeds the configured thresholds, trajectory initialization raises an error.
 
-Let the delay be $T_d$, the takeoff height $h$, the takeoff duration $T_o$, and the duration of the three-dimensional helix phase $T_h$:
+Let $T_d$ denote spin-up, $h$ the vertical climb, $T_o$ takeoff duration, $T_s$ start hover duration and $T_h$ helix duration. The path starts at $t_p=T_d+T_o+T_s$ relative to reset.
 
-| Phase | Interval relative to the reset time | Reference behavior |
+| Phase | Interval relative to reset | Reference |
 |---|---|---|
-| `spin_up` (control loop) | $[0,T_d)$ | Hold $p_0$ and the actual yaw at reset; $T_d$ = `vehicle.launch.spin_up_s` |
-| `takeoff` | $[T_d,T_d+T_o)$ | Climb vertically by $h$ in place and adjust the yaw smoothly |
-| `helix` | $[T_d+T_o,T_d+T_o+T_h)$ | Three-dimensional cylindrical helix climb with constant radius |
-| `hold` | $[T_d+T_o+T_h,\infty)$ | Hold the end position and the final yaw indefinitely |
+| `spin_up` | $[0,T_d)$ | Hold position and heading at reset |
+| `takeoff` | $[T_d,T_d+T_o)$ | Vertical ascent by $h$ to rest at the initial heading |
+| `start_hover` | $[T_d+T_o,t_p)$ | Stationary, level reference with the same heading |
+| `helix` | $[t_p,t_p+T_h)$ | Accelerate, cruise and brake along the 3D helix |
+| `hold` | $[t_p+T_h,\infty)$ | Hold endpoint and final yaw |
 
-The trajectory itself starts at $T_d$ (`reset(state, start_time_s=T_d)`). `phase()` returns `takeoff` / `helix` / `hold`, and the spin-up phase `spin_up` is labeled by the control loop. `motion_duration_s` returns $T_o+T_h$, which excludes spin-up and the indefinite hold. Reaching the end point only means that the reference enters the hold phase; **it does not shut off the motors or stop the controller**.
+`motion_duration_s` includes $T_o+T_s+T_h$. The pre-path release check uses measured position, speed, attitude and angular speed. An unsettled vehicle aborts the trial before entering the path. The final completion monitor only recognizes `hold`. The controller remains active after reaching the endpoint.
 
 The spin-up duration `vehicle.launch.spin_up_s` only shifts the reference in time: the trajectory starts when spin-up ends, the reference stays at the start point during spin-up, and the control loop applies the rotor-speed startup envelope. Contact-settling detection and an automatic takeoff permission gate are not implemented yet. The trajectory module does not operate the motors, advance physics time, or modify the state.
 
@@ -165,39 +166,23 @@ $$
 
 If $L<KV^2/A$, the path is too short to reach the requested speed. The loader rejects that combination. Equality permits a single peak with zero cruise duration. During cruise the tangential acceleration vanishes while the normal acceleration remains $R(\Theta V/L)^2$. Total acceleration, thrust and tilt still require separate checks.
 
-For the vertical ascent we use two equal ramps without a plateau. With height $h$, their common duration is $T_z=\sqrt{Kh/A}$ and their peak vertical speed is $h/T_z$. This gives $T_o=2T_z$. Changing the helix speed alone leaves takeoff unchanged.
+For the vertical ascent we use two equal ramps without a plateau. With height $h$ and independent vertical acceleration limit $A_z$ (`takeoff_acceleration_m_s2`), their common duration is $T_z=\sqrt{Kh/A_z}$ and their peak vertical speed is $h/T_z$. This gives $T_o=2T_z$. Changing the helix speed or tangential acceleration leaves takeoff unchanged.
 
 ## 7. Continuous yaw strategy
 
 The initial yaw $\psi_0$ is taken from the projection of the body X axis of the actual attitude onto the world XY plane. If this projection degenerates to zero, trajectory initialization raises an error.
 
-In `fixed` mode the target yaw is $\psi_h=\psi_0+\psi_{\mathrm{offset}}$. To avoid a jump at initialization caused by a nonzero offset, the delay phase holds $\psi_0$ and the takeoff phase uses
+The vertical climb and start hover keep $\psi_0$. During the path's acceleration ramp, blend to its desired heading with the same ninth-degree function as the speed. Write $u$ for elapsed path time divided by ramp duration, clamped to $[0,1]$. Set $D=0$ in `fixed` mode and $D=\Theta$ in `tangent` mode. The initial alignment $\delta$ equals the configured yaw offset in fixed mode. For tangent mode it is the shortest signed rotation from $\psi_0$ to $\theta_0+\operatorname{sgn}(N)\pi/2+\psi_{\mathrm{offset}}$.
 
 $$
-\psi(t)=\psi_0+(\psi_h-\psi_0)s_0(t),\quad
-\dot\psi=(\psi_h-\psi_0)s_1,\quad
-\ddot\psi=(\psi_h-\psi_0)s_2.
+\psi=\psi_0+\delta S(u)+D\sigma,\qquad
+\dot\psi=\delta S'(u)/T_r+D\dot\sigma,\qquad
+\ddot\psi=\delta S''(u)/T_r^2+D\ddot\sigma.
 $$
 
-After the helix start point is reached, the yaw is fixed at $\psi_h$. The offset is applied with the signed value given; if a multi-turn angle is entered, the takeoff phase also transitions through that angle.
+Thus heading and angular rates start continuously from the common reference. After acceleration the fixed or tangent heading applies exactly. Yaw remains unwrapped through the final hold. For the preset helix, $\delta=0$ at the nominal initial yaw.
 
-`tangent` mode adds the yaw offset along the **horizontal tangent direction of the motion** during the helix phase:
-
-$$
-\psi(t)\equiv\theta(t)+\operatorname{sgn}(N)\frac{\pi}{2}+\psi_{\mathrm{offset}}
-\pmod{2\pi}.
-$$
-
-Before takeoff starts, the equivalent tangent angle closest to $\psi_0$ is chosen as $\psi_h$, and the takeoff yaw formula above is used for a smooth transition. The helix phase uses a continuous yaw value that is **not wrapped to $[-\pi,\pi]$**:
-
-$$
-\psi(t)=\psi_h+\Theta s_0(t),\quad
-\dot\psi=\Theta s_1,\quad \ddot\psi=\Theta s_2.
-$$
-
-The end point holds the final accumulated yaw value, and the yaw rate and yaw acceleration are both zero. A zero-speed end point has no instantaneous tangent of motion, but the target heading defined by the left and right limits is continuous.
-
-The analytic peak yaw rates are $|\Theta|V/L$ on a tangent helix and $|\psi_h-\psi_0|/T_z$ during takeoff. A fixed-heading helix has zero yaw rate after takeoff. The feasibility check rejects peaks above the configured limit.
+During acceleration, write $w=DV/L$ and $b=\delta/T_r$. The rate is $w S(u)+b S'(u)$. If $b\ne0$, the interior extremum solves $wu(1-u)+4b(1-2u)=0$. Compare its magnitude to $|w|$, the peak absolute rate over cruise and braking. If $b=0$, the peak is simply $|w|$. The feasibility check rejects excessive yaw rates.
 
 ## 8. Relation to the low-level motion control
 
@@ -255,7 +240,7 @@ The bounded allocator distributes the wrench to the four rotors. PhysX advances 
 
 ## 9. Usage example and interface
 
-The preset uses a 2 s spin-up and a 1 m takeoff. The 1 m radius, five turns and 5 m climb give 31.811 m of helix. At 3 m/s and 3 m/s², takeoff takes 1.811 s, each helix ramp takes 2.461 s and cruise takes 8.143 s. Hold starts at 16.876 s. The automatic run budget adds the 10 s hold window and two 5 ms steps.
+The preset uses a 2 s spin-up and a 1 m takeoff. The 1 m radius, five turns and 5 m climb give 31.811 m of helix. At 3 m/s and 3 m/s², takeoff takes 1.811 s, each helix ramp takes 2.461 s and cruise takes 8.143 s. After a 2 s start hover, the helix begins at 5.811 s. Cruise spans approximately 8.272 to 16.415 s. Endpoint hold begins at 18.876 s. The automatic run budget adds the 10 s hold window and two 5 ms steps.
 
 ```python
 from isaac_drone.c_flight_control.l1_trajectory import build_trajectory
@@ -277,8 +262,8 @@ endpoint = trajectory.endpoint_position_w
 The check has three parts:
 
 1. **Static hover condition.** The four thrust axes must be compatible with the body +Z convention of the current controller, and the collective thrust and the three attitude channels must be independent; within the actual per-rotor limits, it must be possible to allocate the force needed for hover with zero net torque. When the center of mass is offset, the hover thrusts of the rotors are not necessarily equal; a lower limit that is too high can also make hover infeasible.
-2. **Analytic peak yaw rate.** Using the peak rates in Section 7, check whether the maximum rate of the takeoff yaw transition and of the tangent helix yaw exceeds the control configuration. This check uses the analytic peak, covers all continuous time in both phases, and does not depend on finite sampling.
-3. **Sampled nominal dynamics.** Each speed-law piece includes its endpoints and midpoint with at least 33 samples. The interval count also covers at least 16 intervals per revolution on average. The check evaluates acceleration, required tilt and the nominal thrust and torque against the vehicle limits.
+2. **Analytic peak yaw rate.** Using the peak rates in Section 7, check whether the peak rate including heading alignment exceeds the control configuration. This check uses the analytic peak, covers all continuous time in both phases, and does not depend on finite sampling.
+3. **Sampled nominal dynamics.** The stationary phase is checked at its boundaries and midpoint. Each moving speed-law piece includes its endpoints and midpoint with at least 33 samples. The interval count also covers at least 16 intervals per revolution on average. The check evaluates acceleration, required tilt and the nominal thrust and torque against the vehicle limits.
 
 At each nominal check point the reference is assumed to be tracked exactly. This assumption is only used to compute the basic rigid-body force/torque that this reference needs:
 

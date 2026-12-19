@@ -34,6 +34,7 @@ def _signals(record, prefix=""):
 def _write_steps(stream, file, size=256):
     datasets = {}
     count = 0
+    phase_rows = {key: [] for key in ("accelerate", "cruise", "decelerate")}
     rows = (json.loads(line) for line in stream)
     while batch := list(islice(rows, size)):
         columns = {}
@@ -44,6 +45,9 @@ def _write_steps(stream, file, size=256):
                 continue
             if "step" not in record:
                 continue
+            phase = record.get("trajectory_phase")
+            if phase in phase_rows:
+                phase_rows[phase].append(count + steps)
             for key, value in _signals(record):
                 if key not in columns:
                     columns[key] = np.full((len(batch), *np.shape(value)), np.nan)
@@ -74,6 +78,9 @@ def _write_steps(stream, file, size=256):
     for dataset in datasets.values():
         dataset.resize(count, axis=0)
     file.attrs["physics_rows"] = count
+    for name, indices in phase_rows.items():
+        if indices:
+            file[f"{name}_rows"] = np.asarray(indices, dtype=np.int64)
 
 
 def export_run(run_dir, output=None) -> Path:

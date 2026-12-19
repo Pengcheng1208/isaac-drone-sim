@@ -1,0 +1,5 @@
+# 与 helix.yaml 使用相同的控制器和起飞条件。
+extends:
+  - ../03_tasks/line.yaml
+  - ../02_modules/uncertainty/switches.yaml
+  - ../02_modules/controllers/cascaded.yaml

@@ -1,0 +1,7 @@
+# 沿起点航向水平直飞，在终点保持高度与航向。
+extends: [takeoff.yaml, completion.yaml]
+trajectory:
+  kind: line
+  distance_m: 32.0
+  cruise_speed_m_s: 3.0
+  max_tangential_acceleration_m_s2: 3.0

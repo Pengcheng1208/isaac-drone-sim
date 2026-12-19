@@ -16,6 +16,7 @@ def path(**changes):
     cfg = dict(
         kind="helix",
         takeoff_height_m=1.0,
+        takeoff_acceleration_m_s2=315 / 512,
         max_tangential_acceleration_m_s2=315 / 512,
         radius_m=1.0,
         turns=2.0,
@@ -72,10 +73,10 @@ def validate(trajectory=None, controls=None, properties=None, allocation=None, l
 def test_nominal_pass_reports_actual_asymmetric_hover_and_explicit_nonproof_limits():
     result = validate()
     assert result["status"] == "passed_nominal_sampled_checks"
-    assert result["sample_count"] == 161
-    assert len(result["sample_times_s"]) == 161
+    assert result["sample_count"] == 163
+    assert len(result["sample_times_s"]) == 163
     assert result["sample_times_s"][0] == 2 and result["sample_times_s"][-1] == pytest.approx(
-        6 + np.hypot(4 * np.pi, 3) / 1.5 + 6
+        8 + np.hypot(4 * np.pi, 3) / 1.5 + 6
     )
     assert not result["continuous_time_certificate"]
     assert not result["closed_loop_guarantee"]
@@ -95,7 +96,7 @@ def test_insufficient_collective_or_excessive_minimum_thrust_cannot_hover():
 
 @pytest.mark.parametrize("turns", [2.0, -2.0])
 def test_exact_tangent_yaw_peak_is_checked_even_when_only_slightly_over_limit(turns):
-    trajectory = path(yaw_mode="tangent", turns=turns)
+    trajectory = path(yaw_mode="tangent", turns=turns, initial_phase_rad=-np.sign(turns) * np.pi / 2)
     peak = abs(2 * np.pi * turns) * 1.5 / np.hypot(2 * np.pi * turns, 3)
     with pytest.raises(ValueError, match="yaw-rate peak"):
         validate(trajectory, control(max_yaw_rate_rad_s=peak - 1e-8))
@@ -103,13 +104,13 @@ def test_exact_tangent_yaw_peak_is_checked_even_when_only_slightly_over_limit(tu
     assert report["exact_yaw_rate_peak_by_phase_rad_s"]["helix"] == pytest.approx(peak, abs=1e-14)
 
 
-def test_fixed_mode_takeoff_turn_also_obeys_exact_yaw_peak_limit():
+def test_fixed_mode_alignment_during_acceleration_obeys_exact_yaw_peak_limit():
     trajectory = path(yaw_mode="fixed", yaw_offset_rad=np.pi)
     with pytest.raises(ValueError, match="yaw-rate peak"):
         validate(trajectory, control(max_yaw_rate_rad_s=1.0))
     report = validate(trajectory, control(max_yaw_rate_rad_s=2.0))
-    assert report["exact_yaw_rate_peak_by_phase_rad_s"]["takeoff"] == pytest.approx(np.pi / 2)
-    assert report["exact_yaw_rate_peak_by_phase_rad_s"]["helix"] == 0
+    assert report["exact_yaw_rate_peak_by_phase_rad_s"]["takeoff"] == 0
+    assert report["exact_yaw_rate_peak_by_phase_rad_s"]["helix"] == pytest.approx(np.pi * (315 / 128) / 6)
 
 
 def test_sampled_acceleration_and_tilt_limits_do_not_silently_clip_the_plan():

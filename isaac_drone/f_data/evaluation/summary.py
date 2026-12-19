@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .metrics import compute_metrics, load_records
+from .metrics import compute_metrics, load_records, phase_labels
 
 
 def latest_telemetry(runs_dir) -> Path:
@@ -31,17 +31,18 @@ def summarize_run(path) -> str:
     run = metrics["run"]
     lines = [
         f"run: {directory}  controller={run['controller']}  trajectory={run['trajectory']}  backend={run['backend']}",
-        f"{'phase':9} {'t[s]':>13} {'err_max':>8} {'err_rms':>8} {'err_end':>8} {'tilt_max':>8} "
+        f"{'phase':12} {'t[s]':>13} {'err_max':>8} {'err_rms':>8} {'err_end':>8} {'tilt_max':>8} "
         f"{'w_max':>6} {'rps_min':>7} {'rps_max':>7} {'sat%':>5}",
     ]
     starts = {}
     for record in records:
-        starts.setdefault(record.get("mission_phase", "unknown"), record["basic"]["sample_time_s"])
+        for phase in phase_labels(record):
+            starts.setdefault(phase, record["basic"]["sample_time_s"])
     for name, values in [*metrics["phases"].items(), ("overall", metrics["overall"])]:
         start = starts.get(name, records[0]["basic"]["sample_time_s"])
         span = f"{start:6.2f}-{start + values['duration_s'] - records[0]['basic']['interval_dt_s']:6.2f}"
         lines.append(
-            f"{name:9} {span:>13} {_cell(values['position_error_max_m'], 8, 3)} "
+            f"{name:12} {span:>13} {_cell(values['position_error_max_m'], 8, 3)} "
             f"{_cell(values['position_error_rms_m'], 8, 3)} {_cell(values['position_error_final_m'], 8, 3)} "
             f"{_cell(values['tilt_max_deg'], 7, 1)}° {_cell(values['angular_speed_max_rad_s'], 6, 2)} "
             f"{_cell(values['motor_speed_min_rps'], 7, 1)} {_cell(values['motor_speed_max_rps'], 7, 1)} "

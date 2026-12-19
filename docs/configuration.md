@@ -128,11 +128,15 @@ Each geometric segment carries a rest-to-rest speed profile. Feasibility screeni
 
 The parameters are `position_w_m` (`null` means the actual center of mass after reset) and `yaw_rad` (`null` means the actual heading).
 
+### Moving paths
+
+`line` travels `distance_m` along the initial horizontal heading. Both moving paths inherit `takeoff.yaml` and `completion.yaml`. The launch uses its own `takeoff_acceleration_m_s2`. A fixed `start_hover_s` separates the vertical climb from the path. At release, the state must have met the four `entry_*_tolerance_*` bounds for `entry_dwell_s`. The run aborts on an unsettled start. No state is overwritten. See [phase recording](telemetry.md).
+
 ### `helix`
 
 Set `trajectory.cruise_speed_m_s` along the 3D path and `trajectory.max_tangential_acceleration_m_s2` for the peak rate of speed change. Both must be positive and present after inheritance. The default is 3.0 for each. The ninth-degree ramp is symmetric. A short path raises an error if the requested cruise speed cannot be reached. See [spiral_math.md](spiral_math.md).
 
-Geometry uses `takeoff_height_m`, `radius_m`, signed `turns`, `climb_height_m` and `initial_phase_rad`. Heading uses `yaw_mode` and `yaw_offset_rad`. The rest tolerances constrain initial motion. Use `simulation.duration_s: null` for a helix to include spin-up, ascent, the entire helix, the configured maximum hold window and two physics steps for sampled transitions. A numeric run cap does not change the trajectory. Pure hold requires a numeric duration.
+Geometry uses `takeoff_height_m`, `radius_m`, signed `turns`, `climb_height_m` and `initial_phase_rad`. Heading uses `yaw_mode` and `yaw_offset_rad`. The rest tolerances constrain initial motion. Use `simulation.duration_s: null` for moving paths to include spin-up, ascent, the start hover, the entire path, the configured maximum hold window and two physics steps for sampled transitions. A numeric run cap does not change the trajectory. Pure hold requires a numeric duration.
 
 ## 6. Adding a controller or trajectory
 
@@ -160,7 +164,7 @@ def build(params, *, vehicle, limits):
 
 It is also possible to skip registration and pass a controller instance directly to `MotionControlLoop(config, backend, controller=...)`.
 
-To add a trajectory, inherit from `SegmentedTrajectory` and implement `_build(position_w, yaw_rad)`. Return the segment list, end position and end yaw. Each `Segment` supplies a setpoint function of normalized arc length and its first four derivatives, path length, yaw change and a `CruiseTimeLaw`. See `isaac_drone/c_flight_control/l1_trajectory/helix.py`.
+To share the launch, extend `FlightParams` with a path length property, then implement `FlightTrajectory._build_path(entry, law)`. Return one `Segment` with `is_path=True` and the supplied law. Its reference must start at the supplied stationary pose and finish at rest. See `line.py`. Each `Segment` supplies a setpoint function of normalized arc length and its first four derivatives, path length, yaw change and a `CruiseTimeLaw`. See `isaac_drone/c_flight_control/l1_trajectory/helix.py`.
 
 ## 7. Batch experiments
 
@@ -195,4 +199,4 @@ Before a sweep starts, the configs of all points are validated. If a single poin
 | `initial_speed_tolerance_m_s`, `initial_angular_speed_tolerance_rad_s` | `rest_speed_tolerance_m_s`, `rest_angular_speed_tolerance_rad_s` |
 | `kind: spiral` alias | Removed; use `helix` |
 | `configs/arl_robot_1_helix.yaml` | `configs/03_tasks/helix.yaml` (`extends: arl_robot_1.yaml`) |
-| Telemetry `mission_phase`: `delay/takeoff/spiral/hold` | `spin_up/takeoff/helix/hold` |
+| Telemetry `mission_phase`: `delay/takeoff/spiral/hold` | `spin_up/takeoff/start_hover/helix/hold` |

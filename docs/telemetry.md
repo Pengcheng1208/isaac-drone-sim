@@ -9,6 +9,14 @@ position, velocity, acceleration, motor speeds, force, torque, and position erro
 - `metrics.json`: overall and per-phase metrics computed from `telemetry.jsonl` (`isaac_drone/f_data/evaluation/metrics.py`), shared by `summarize`, `compare`, and `sweep`.
 - `README.md`: the run card, generated from the files above (`isaac_drone/f_data/evaluation/catalog.py`). It contains the command line, code version, full physics settings, videos, results, per-phase metrics, and all plots. `python -m isaac_drone runs` lists all runs using the same information.
 
+## Path phases and cruise-only data
+
+`mission_phase` identifies the interval start in the coarse schedule. The path phase is nested under `line` or `helix`. The same `trajectory_phase` appears at the JSONL root, in `basic`, and in both CSV files. Its value is `accelerate`, `cruise` or `decelerate` only when the entire interval from the held reference timestamp through the physics endpoint fits inside that piece of the reference law. The value is blank elsewhere. A tracking error never removes a row. See `metadata.json` for the absolute `trajectory_intervals` triples (name, start, end).
+
+`cruise.csv` is created on the first qualifying step and retains every such step regardless of preview stride. A run without cruise samples has no cruise file or cruise metrics. Check the final run status before comparing partial logs. `metrics.json` contains the whole path and each nested phase. Do not add these overlapping groups. Compare runs with `python -m isaac_drone compare runs/A runs/B --phase cruise`. The plots align on the first selected interval while raw clocks stay absolute.
+
+HDF5 exports provide zero-based `accelerate_rows`, `cruise_rows` and `decelerate_rows` for the phases present. These index the full physics series. For delayed sensor comparisons, check acquisition timestamps separately. Legacy logs without path labels do not produce these indices.
+
 ## Version6 sampling and export
 
 - `pre_step_state` and `post_step_state` are the true states at the ends of each physics interval. `state` is the feedback available to the controller. Use the two truth fields, applied motor signals and disturbances to train a dynamics model.

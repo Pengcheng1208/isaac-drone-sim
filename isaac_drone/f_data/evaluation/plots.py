@@ -39,16 +39,24 @@ _LEGACY_PHASE_NAMES = ("delay", "takeoff", "helix", "hold")
 _DEG = 180.0 / math.pi
 
 
-def load_basic_csv(path) -> dict[str, np.ndarray]:
+def load_basic_csv(path, phase=None) -> dict[str, np.ndarray]:
     """Return numeric basic.csv columns as float arrays; blank cells become NaN.
 
     Text provenance columns are skipped. A blank stays NaN, never zero, so an
     unavailable quantity leaves a gap instead of a false line at zero.
     """
-    with Path(path).open(newline="", encoding="utf-8") as stream:
+    path = Path(path)
+    if phase == "cruise" and (path.parent / "cruise.csv").is_file():
+        path = path.parent / "cruise.csv"
+    with path.open(newline="", encoding="utf-8") as stream:
         reader = csv.reader(stream)
         header = next(reader, None)
         rows = list(reader)
+    if phase and header:
+        indices = [header.index(name) for name in ("mission_phase", "trajectory_phase") if name in header]
+        if not indices:
+            raise ValueError("This CSV predates phase labels. Use --no-figures for historical metrics.")
+        rows = [row for row in rows if any(row[index] == phase for index in indices)]
     if header is None or not rows:
         raise ValueError(f"{path} has no data rows")
     columns = {}
@@ -57,6 +65,9 @@ def load_basic_csv(path) -> dict[str, np.ndarray]:
             columns[name] = np.array([float(row[index]) if row[index] else np.nan for row in rows])
         except ValueError:
             continue
+    if phase:
+        # Align selected windows on their own first interval, without changing recorded clocks.
+        columns["sample_time_s"] -= columns["step_start_time_s"][0]
     return columns
 
 
@@ -72,6 +83,10 @@ def phase_starts(config, metadata=None) -> list[tuple[float, str]]:
         phases = [(float(start), str(name)) for start, name in metadata["mission_phases"]]
     else:
         phases = _legacy_phase_starts(config, metadata)
+    for name, start, _ in metadata.get("trajectory_intervals", []):
+        phases = [(time, label) for time, label in phases if time != start]
+        phases.append((float(start), name))
+    phases.sort(key=lambda pair: pair[0])
     ends = [start for start, _ in phases[1:]] + [math.inf]
     return [(start, name) for (start, name), end in zip(phases, ends) if end > start]
 
@@ -332,17 +347,17 @@ _DISTURBANCE_FIGURES = (
 )
 
 
-def _load_run(run_dir):
+def _load_run(run_dir, phase=None):
     """basic.csv columns (with attitude angles) and the mission phase starts of one run."""
     run = Path(run_dir)
-    data = load_basic_csv(run / "basic.csv")
+    data = load_basic_csv(run / "basic.csv", phase=phase)
     _add_attitude_angles(data)
     _add_ou_parts(data)
     config, metadata = (
         json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         for path in (run / "config.json", run / "metadata.json")
     )
-    return data, phase_starts(config, metadata)
+    return data, ([(0.0, phase)] if phase else phase_starts(config, metadata))
 
 
 def plot_run(run_dir, output_dir=None) -> list[Path]:
@@ -376,7 +391,7 @@ def wrap_settings(settings: str, width: int = 110) -> str:
     return "\n".join(lines)
 
 
-def plot_comparison(run_dirs, labels, output_dir) -> list[Path]:
+def plot_comparison(run_dirs, labels, output_dir, phase=None) -> list[Path]:
     """The same PNG set with up to four runs overlaid, one figure per quantity.
 
     Each run's actual values get one colour. A target identical in every run
@@ -387,7 +402,7 @@ def plot_comparison(run_dirs, labels, output_dir) -> list[Path]:
     """
     if not 1 <= len(run_dirs) <= len(RUN_COLORS) or len(labels) != len(run_dirs):
         raise ValueError(f"Give 1 to {len(RUN_COLORS)} runs and one label per run")
-    loaded = [_load_run(run) for run in run_dirs]
+    loaded = [_load_run(run, phase) for run in run_dirs]
     runs = [(label, data) for label, (data, _) in zip(labels, loaded)]
     subtitle = "   vs   ".join(f"{label}: {Path(run).name}" for label, run in zip(labels, run_dirs))
     return _write_figures(runs, subtitle, loaded[0][1], Path(output_dir))

@@ -1,11 +1,7 @@
-"""Vertical takeoff followed by a constant-radius 3D cylindrical helix, then endpoint hold.
+"""A constant-radius helical path relative to the common stationary handoff.
 
-The cylinder axis is offset so the helix starts exactly where the vertical
-takeoff ends. Positive turns are counterclockwise viewed from world +Z;
-negative and fractional turns are allowed. In ``tangent`` yaw mode the heading
-follows the helix tangent (after turning to it smoothly during takeoff); in
-``fixed`` mode it keeps the initial heading plus ``yaw_offset_rad``.
-See docs/spiral_math.md for the derivation.
+Align the heading during acceleration. The flight before the handoff is
+independent of the helix geometry, target speed, acceleration and yaw mode.
 """
 
 from __future__ import annotations
@@ -18,51 +14,32 @@ import numpy as np
 
 from isaac_drone.a_infrastructure.common.types import TrajectorySetpoint
 
-from .base import TRAJECTORIES, Segment, SegmentedTrajectory
-from .timing import CruiseTimeLaw
+from .base import TRAJECTORIES, Segment
+from .takeoff import FlightParams, FlightTrajectory
+from .timing import CruiseTimeLaw, _progress_derivatives
 
 
 @dataclass(frozen=True)
-class HelixParams:
+class HelixParams(FlightParams):
     """Reference cruise speed along the 3D helix and peak absolute tangential acceleration."""
 
-    takeoff_height_m: float
     radius_m: float
     turns: float
     climb_height_m: float
-    cruise_speed_m_s: float
-    max_tangential_acceleration_m_s2: float
     initial_phase_rad: float
     yaw_mode: Literal["fixed", "tangent"]
     yaw_offset_rad: float
-    rest_speed_tolerance_m_s: float
-    rest_angular_speed_tolerance_rad_s: float
 
     def __post_init__(self):
-        for name in (
-            "takeoff_height_m",
-            "radius_m",
-            "climb_height_m",
-            "cruise_speed_m_s",
-            "max_tangential_acceleration_m_s2",
-        ):
-            value = getattr(self, name)
-            if not math.isfinite(value) or value <= 0:
+        for name in ("radius_m", "climb_height_m"):
+            if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
-        for name in ("rest_speed_tolerance_m_s", "rest_angular_speed_tolerance_rad_s"):
-            if getattr(self, name) < 0:
-                raise ValueError(f"{name} must be nonnegative")
         if self.turns == 0:
             raise ValueError("turns must be nonzero")
         # Reject unrepresentable differentiation scales instead of emitting NaN/Inf in flight.
         angle = 2.0 * math.pi * self.turns
         scales = [angle, self.initial_phase_rad + angle, self.takeoff_height_m + self.climb_height_m]
-        try:
-            for law in self.time_laws():
-                scales.extend((law.duration_s, law.cruise_rate))
-                scales.extend(law.cruise_rate / law.accelerate_s**order for order in range(1, 4))
-        except (ZeroDivisionError, OverflowError) as error:
-            raise ValueError("helix parameters produce nonfinite derivative scales") from error
+        super().__post_init__()
         if not np.all(np.isfinite(scales)):
             raise ValueError("helix parameters produce nonfinite derivative scales")
 
@@ -70,39 +47,31 @@ class HelixParams:
     def length_m(self) -> float:
         return math.hypot(self.radius_m * (2.0 * math.pi * self.turns), self.climb_height_m)
 
-    def time_laws(self) -> tuple[CruiseTimeLaw, CruiseTimeLaw]:
-        acceleration = self.max_tangential_acceleration_m_s2
-        return (
-            CruiseTimeLaw.vertical_takeoff(self.takeoff_height_m, acceleration),
-            CruiseTimeLaw.from_speed(self.length_m, self.cruise_speed_m_s, acceleration),
-        )
 
-    @property
-    def motion_duration_s(self) -> float:
-        return sum(law.duration_s for law in self.time_laws())
+def _yaw_peak(steady: float, alignment: float, ramp_s: float) -> float:
+    """Peak |w S(u) + b S'(u)| during alignment or subsequent cruise/braking.
+
+    S'' / S' = 4(1-2u)/(u(1-u)). The sole interior extremum solves
+    w u(1-u) + 4 b (1-2u) = 0. Use the stable root nearest either end.
+    """
+    b = alignment / ramp_s
+    if b == 0:
+        return abs(steady)
+    fraction = 8 * abs(b) / (abs(steady) + 8 * abs(b) + math.hypot(steady, 8 * b))
+    u = 1 - fraction if steady * b > 0 else fraction
+    value, derivative = _progress_derivatives(u, 1.0)[:2]
+    return max(abs(steady), abs(steady * value + b * derivative))
 
 
-class HelixTrajectory(SegmentedTrajectory):
-    """Segments ``takeoff`` (vertical line, yaw turns to the helix heading) and ``helix``."""
+class HelixTrajectory(FlightTrajectory):
+    params: HelixParams
 
-    def __init__(self, params: HelixParams):
-        super().__init__(
-            rest_speed_tolerance_m_s=params.rest_speed_tolerance_m_s,
-            rest_angular_speed_tolerance_rad_s=params.rest_angular_speed_tolerance_rad_s,
-        )
-        self.params = params
-        self.turn_angle_rad = 2.0 * math.pi * params.turns
-
-    def _build(self, position_w, yaw_rad):
+    def _build_path(self, entry: TrajectorySetpoint, law: CruiseTimeLaw) -> Segment:
         p = self.params
+        self.turn_angle_rad = 2.0 * math.pi * p.turns
+        position_w, yaw_rad = entry.position_w, entry.yaw_rad
         phase = p.initial_phase_rad
         center = position_w[:2] - p.radius_m * np.array([math.cos(phase), math.sin(phase)])
-        takeoff_end = position_w + np.array([0.0, 0.0, p.takeoff_height_m])
-        final_phase = phase + self.turn_angle_rad
-        endpoint = np.r_[
-            center + p.radius_m * np.array([math.cos(final_phase), math.sin(final_phase)]),
-            takeoff_end[2] + p.climb_height_m,
-        ]
         if p.yaw_mode == "fixed":
             yaw_helix = yaw_rad + p.yaw_offset_rad
         else:
@@ -112,47 +81,21 @@ class HelixTrajectory(SegmentedTrajectory):
                 raise ValueError("Tangent heading exceeds finite numerical range")
             yaw_helix = yaw_rad + math.atan2(math.sin(difference), math.cos(difference))
         helix_yaw_change = self.turn_angle_rad if p.yaw_mode == "tangent" else 0.0
-        if not np.all(np.isfinite(np.r_[center, takeoff_end, yaw_helix])):
+        if not np.all(np.isfinite(np.r_[center, yaw_helix])):
             raise ValueError("Helix positions or headings exceed finite numerical range")
-        self._center_xy, self._takeoff_end = center, takeoff_end
-        self._yaw_initial, self._yaw_helix = yaw_rad, yaw_helix
-        ascent, spiral = p.time_laws()
-        takeoff = Segment(
-            "takeoff",
-            self._takeoff_setpoint,
-            abs(p.takeoff_height_m),
-            yaw_helix - yaw_rad,
-            ascent,
-            revolutions=0.0,
-        )
-        helix = Segment(
+        self._center_xy, self._path_start = center, position_w.copy()
+        self._yaw_initial = yaw_rad
+        self._alignment = yaw_helix - yaw_rad
+        self._cruise_rate = law.cruise_rate
+        return Segment(
             "helix",
             self._helix_setpoint,
             p.length_m,
             helix_yaw_change,
-            spiral,
+            law,
             revolutions=abs(p.turns),
-        )
-        return [takeoff, helix], endpoint, yaw_helix + helix_yaw_change
-
-    def _takeoff_setpoint(self, progress) -> TrajectorySetpoint:
-        """Vertical takeoff reference for progress [sigma, sigma', ..., sigma''''] in [0, 1]."""
-        height = self.params.takeoff_height_m
-        derivatives = np.zeros((4, 3))
-        position = self._start_position + np.array([0.0, 0.0, height * progress[0]])
-        derivatives[:, 2] = float(height) * progress[1:]
-        yaw_change = self._yaw_helix - self._yaw_initial
-        yaw = self._yaw_initial + yaw_change * progress[0]
-        yaw_rate, yaw_acceleration = yaw_change * progress[1:3]
-        return TrajectorySetpoint(
-            position_w=position,
-            velocity_w=derivatives[0],
-            acceleration_w=derivatives[1],
-            yaw_rad=float(yaw),
-            yaw_rate_rad_s=float(yaw_rate),
-            yaw_acceleration_rad_s2=float(yaw_acceleration),
-            jerk_w=derivatives[2],
-            snap_w=derivatives[3],
+            is_path=True,
+            yaw_rate_peak_rad_s=_yaw_peak(helix_yaw_change * law.cruise_rate, self._alignment, law.accelerate_s),
         )
 
     def _helix_setpoint(self, progress) -> TrajectorySetpoint:
@@ -165,10 +108,10 @@ class HelixTrajectory(SegmentedTrajectory):
         radial = np.array([math.cos(phase), math.sin(phase), 0.0])
         tangent = np.array([-math.sin(phase), math.cos(phase), 0.0])
         radius = float(p.radius_m)
-        position = np.r_[self._center_xy, self._takeoff_end[2]] + radius * radial
+        position = np.r_[self._center_xy, self._path_start[2]] + radius * radial
         position[2] += float(p.climb_height_m) * progress[0]
         if progress[0] == 0:
-            position = self._takeoff_end.copy()
+            position = self._path_start.copy()
         derivatives[0] = radius * theta1 * tangent
         derivatives[1] = radius * (theta2 * tangent - theta1**2 * radial)
         derivatives[2] = radius * ((theta3 - theta1**3) * tangent - 3.0 * theta1 * theta2 * radial)
@@ -177,10 +120,17 @@ class HelixTrajectory(SegmentedTrajectory):
             + (theta1**4 - 3.0 * theta2**2 - 4.0 * theta1 * theta3) * radial
         )
         derivatives[:, 2] = float(p.climb_height_m) * np.asarray(progress[1:])
-        yaw = self._yaw_helix
+        # Symmetric ramps put all acceleration in the first half of arc length.
+        # sigma'/r equals S while accelerating and one on the plateau.
+        yaw = self._yaw_initial + self._alignment
+        if progress[0] < 0.5:
+            scale = self._alignment / self._cruise_rate
+            yaw = self._yaw_initial + scale * progress[1]
+            yaw_rate, yaw_acceleration = scale * progress[2:4]
         if p.yaw_mode == "tangent":
             yaw += self.turn_angle_rad * progress[0]
-            yaw_rate, yaw_acceleration = theta1, theta2
+            yaw_rate += theta1
+            yaw_acceleration += theta2
         return TrajectorySetpoint(
             position_w=position,
             velocity_w=derivatives[0],

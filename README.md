@@ -15,6 +15,8 @@ python -m isaac_drone runs
 python analyze.py
 ```
 
+[直线](configs/04_experiments/line.yaml)和[螺旋](configs/04_experiments/helix.yaml)共用起飞和起点悬停流程。轨迹按加速、巡航、减速分别记录，结束后保持终点。只比较匀速段时，直接读取每个运行目录的 `cruise.csv`，或执行 `python -m isaac_drone compare runs/A runs/B --phase cruise`。[阶段定义和起点检查](docs/experiments.md)
+
 螺旋任务默认沿三维路径以 3 m/s 巡航，最大切向加速度为 3 m/s²。两项都可以在实验文件里设置，时长随之计算。[五档速度对照](configs/04_experiments/helix_speed_sweep.yaml)和[参数说明](docs/experiments.md)给出了预检方法。
 
 无界面运行会启动独立的 Isaac Sim 进程，仍会使用 GPU。省略 `--config` 默认定点悬停。新入口 `configs/04_experiments/` 默认关闭不确定性，采集传感器数据，使用真值反馈。[带风螺旋示例](configs/04_experiments/helix_wind.yaml)通过风速和机身相对运动计算气动力。转速指令在当前物理步限幅生效。详见[环境实验说明](docs/experiments.md)。
@@ -41,7 +43,7 @@ python -m isaac_drone plot runs/hold-test/points/00
 
 [打开 Version6 交互式飞控架构图](https://isaac-drone-v6-explorer.golden-root-3835.chatgpt.site)，查看飞控流程和实验变量溯源。目录迁移后的文件路径以仓库内的源码索引为准。
 
-[源码分区和飞控分层](isaac_drone/README.md)列出了六个功能区、四层算法和对应的 Python 入口。分层控制器由 [cascaded.py](isaac_drone/c_flight_control/controllers/cascaded.py) 组合。整机控制接口可接入独立算法。当前内置任务为悬停和螺旋，飞行直接使用仿真真值，传感器独立采样。真值透传仅用于回归测试。[CAPE 五种方法与两种架构](docs/cape.md)包括五组共用姿态环的对照实验和三组整机 NMPC 实验。新增控制律为仿真原型，尚未在 Isaac Lab 中验证。实际滤波器留待后续开发。
+[源码分区和飞控分层](isaac_drone/README.md)列出了六个功能区、四层算法和对应的 Python 入口。分层控制器由 [cascaded.py](isaac_drone/c_flight_control/controllers/cascaded.py) 组合。整机控制接口可接入独立算法。当前内置任务为悬停、直线和螺旋，飞行直接使用仿真真值，传感器独立采样。真值透传仅用于回归测试。[CAPE 五种方法与两种架构](docs/cape.md)包括五组共用姿态环的对照实验和三组整机 NMPC 实验。新增控制律为仿真原型，尚未在 Isaac Lab 中验证。实际滤波器留待后续开发。
 
 运行 `python -m pytest -q` 检查数值、接口和回归测试。测试目录里的简化物理模型仅用于数值回归。
 

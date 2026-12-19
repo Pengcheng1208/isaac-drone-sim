@@ -1,0 +1,12 @@
+# 所有运动任务共用。高度相对复位时的质心，航向保持复位值。
+trajectory:
+  takeoff_height_m: 1.0
+  takeoff_acceleration_m_s2: 3.0   # 与实验轨迹的切向加速度相互独立
+  start_hover_s: 2.0               # 到达起点后定时悬停
+  entry_dwell_s: 0.5               # 出发前连续满足下列四项的时间
+  entry_position_tolerance_m: 0.10
+  entry_speed_tolerance_m_s: 0.10
+  entry_attitude_tolerance_rad: 0.10     # 完整三维姿态相对水平、初始航向的旋转角
+  entry_angular_speed_tolerance_rad_s: 0.20
+  rest_speed_tolerance_m_s: 0.001
+  rest_angular_speed_tolerance_rad_s: 0.001

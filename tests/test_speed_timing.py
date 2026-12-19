@@ -54,8 +54,8 @@ def test_speed_and_acceleration_are_independent_grid_axes_and_recompute_run_budg
     cfg = load_config(HELIX_CONFIG, overrides)
     length = np.hypot(10 * np.pi, 5)
     ramp = (315 / 128) * speed / acceleration
-    takeoff = 2 * np.sqrt((315 / 128) / acceleration)
-    duration = 2 + takeoff + length / speed + ramp + 10 + 2 * cfg["simulation"]["dt"]
+    takeoff = 2 * np.sqrt((315 / 128) / 3.0)
+    duration = 2 + takeoff + 2 + length / speed + ramp + 10 + 2 * cfg["simulation"]["dt"]
     assert cfg["simulation"]["duration_s"] == pytest.approx(duration)
     law = CruiseTimeLaw.from_speed(length, speed, acceleration)
     assert law.cruise_s == pytest.approx(length / speed - ramp)

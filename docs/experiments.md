@@ -1,6 +1,6 @@
 # Version6 实验配置
 
-单次实验从 `configs/04_experiments/default.yaml`（定点悬停）或 `configs/04_experiments/helix.yaml`（起转、垂直起飞、螺旋上升、悬停）开始。两个入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留传感器采样，默认关闭不确定性。
+单次实验从 `configs/04_experiments/` 下的 `default.yaml`（定点悬停）、`line.yaml`（水平直线）或 `helix.yaml`（螺旋上升）开始。三个入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留传感器采样，默认关闭不确定性。
 
 在仓库根目录执行以下命令。第一行只检查配置和 USD 文件，第二行在 Isaac Lab 环境里运行无界面实验。
 
@@ -9,9 +9,29 @@ python -m isaac_drone validate --config configs/04_experiments/helix.yaml
 python main.py --config configs/04_experiments/helix.yaml --visualizer none
 ```
 
+## 统一起飞与轨迹交接
+
+[共用起飞代码](../isaac_drone/c_flight_control/l1_trajectory/takeoff.py)从复位时的真实质心和航向建立参考。地面起转 2 s，垂直上升 1 m，减速到零，保持水平和初始航向悬停 2 s。垂直加速度峰值为 3 m/s²。以上为仿真初值，可在 [ground_launch.yaml](../configs/02_modules/trajectories/ground_launch.yaml) 和 [takeoff.yaml](../configs/02_modules/trajectories/takeoff.yaml) 调整。
+
+出发时，仿真真值须已连续 0.5 s 满足位置误差 ≤ 0.10 m、速度 ≤ 0.10 m/s、三维姿态误差角 ≤ 0.10 rad、角速度 ≤ 0.20 rad/s。未达标会中止本次实验，避免改变计划时序或强行写回机体状态。每个物理步的 `start_hover_check` 记录检查结果。比较起点时，取 `released=true` 那一行的 `pre_step_state`。不同工况的实际初值允许在容差内变化。放行前，预测控制器的预览终止于起点悬停参考。
+
+直线沿初始航向前进 32 m。螺旋使用相同起点，需要调整航向时在加速期间平滑完成。两条轨迹都沿原路径减速到零，随后保持终点位置和末端航向。起点悬停不触发终点判据。
+
+## 只提取巡航数据
+
+- `mission_phase` 依次为 `spin_up`、`takeoff`、`start_hover`、路径名（`line` 或 `helix`）和 `hold`。
+- `trajectory_phase` 按参考速度曲线划分为 `accelerate`、`cruise`、`decelerate`。起飞和悬停不参加这三段统计。控制器持有的参考采样时刻到物理步结束必须完全位于同一段内，跨界行留空，仍计入大阶段。实际速度偏离目标的样本仍会保留，便于公平比较误差。
+- `cruise.csv` 自动保存匀速段的全部物理步，列与 `basic.csv` 相同。即使预览 CSV 降采样，巡航数据仍保留全频率。如果没有完整巡航步，就没有该文件和对应指标。原始传感器数据仍保存在 `telemetry.jsonl`，传感器测量时间可能早于数据发布时刻。
+- `metrics.json` 中的 `phases.cruise.position_error_rms_m` 给出巡航段位置误差。路径总指标已经包含三个子段，不能与子段指标重复累加。历史日志没有这些标签，不能直接作为巡航样本。
+
+```bash
+python -m isaac_drone compare runs/A runs/B --phase cruise
+python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --rank cruise.position_error_rms_m --dry-run
+```
+
 ## 速度和加速度
 
-在 `04_experiments/` 里新建实验 YAML，或直接继承默认值。两项在合并后的螺旋配置中都必填。纯悬停没有沿程速度。
+在 `04_experiments/` 里新建实验 YAML，或直接继承默认值。两项在合并后的直线和螺旋配置中都必填。纯悬停没有沿程速度。
 
 ```yaml
 extends: helix.yaml
@@ -20,7 +40,7 @@ trajectory:
   max_tangential_acceleration_m_s2: 3.0
 ```
 
-速度沿三维螺旋线测量，单位为 m/s。加速度限定速度大小的变化率，单位为 m/s²。即使处于匀速段，仍需向心加速度。起飞使用同一切向峰值和指定高度，改变螺旋速度不会改变起飞。起转仍由 `vehicle.launch.spin_up_s` 独立指定。
+速度沿三维路径测量，单位为 m/s。加速度限定速度大小的变化率，单位为 m/s²。即使处于匀速段，仍需向心加速度。起飞使用独立的 `takeoff_acceleration_m_s2`。起转仍由 `vehicle.launch.spin_up_s` 独立指定。
 
 [五档速度实验](../configs/04_experiments/helix_speed_sweep.yaml)将切向峰值固定为 3 m/s²，逐档设置 1 至 5 m/s。需要联合扫描时，在第二个列表填多个值。预检命令如下。
 
@@ -30,7 +50,7 @@ python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --dry-run
 
 ### 默认值的依据
 
-采用半径 1 m、5 圈、爬升 5 m 的螺旋，使用默认 PID、几何姿态环、真值反馈和无风 CPU 合成刚体。用最高测试速度 5 m/s 检查匀速窗口。表中误差仅统计螺旋段的位置误差，力矩取标称前馈采样的最大模长。
+下表记录增加起点悬停前的选参实验（提交 `1e83b43`）。采用半径 1 m、5 圈、爬升 5 m 的螺旋，使用默认 PID、几何姿态环、真值反馈和无风 CPU 合成刚体。用最高测试速度 5 m/s 检查匀速窗口。表中误差仅统计螺旋段的位置误差，力矩取标称前馈采样的最大模长。
 
 | 切向峰值 (m/s²) | 匀速时间 (s) | 位置 RMS (cm) | 峰值力矩 (N·m) |
 |---:|---:|---:|---:|

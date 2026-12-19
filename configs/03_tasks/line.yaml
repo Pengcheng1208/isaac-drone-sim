@@ -1,0 +1,6 @@
+# 共用起飞和控制增益，单独选择路径。
+extends:
+  - arl_robot_1.yaml
+  - ../02_modules/trajectories/ground_launch.yaml
+  - ../02_modules/controllers/helix.yaml
+  - ../02_modules/trajectories/line.yaml

@@ -72,7 +72,7 @@ def write_csv(rows, path) -> Path:
     return Path(path)
 
 
-def comparison_figures(run_dirs, labels, output_dir) -> list[Path]:
+def comparison_figures(run_dirs, labels, output_dir, phase=None) -> list[Path]:
     """Position-error, tilt and top-view path overlays of all runs (matplotlib, headless).
 
     With at most len(RUN_COLORS) runs, also every per-run figure with the runs overlaid.
@@ -81,7 +81,7 @@ def comparison_figures(run_dirs, labels, output_dir) -> list[Path]:
 
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
-    data = [load_basic_csv(Path(run) / "basic.csv") for run in run_dirs]
+    data = [load_basic_csv(Path(run) / "basic.csv", phase=phase) for run in run_dirs]
     paths = []
 
     figure = Figure(figsize=(10, 7), layout="constrained")
@@ -94,7 +94,8 @@ def comparison_figures(run_dirs, labels, output_dir) -> list[Path]:
     first = Path(run_dirs[0])
     config = json.loads((first / "config.json").read_text()) if (first / "config.json").is_file() else {}
     metadata = json.loads((first / "metadata.json").read_text()) if (first / "metadata.json").is_file() else {}
-    for index, (start, name) in enumerate(phase_starts(config, metadata)):
+    markers = [(0.0, phase)] if phase else phase_starts(config, metadata)
+    for index, (start, name) in enumerate(markers):
         for axis in (error_axis, tilt_axis):
             axis.axvline(start, color="0.6", linestyle=":", linewidth=0.8)
         error_axis.annotate(
@@ -108,11 +109,11 @@ def comparison_figures(run_dirs, labels, output_dir) -> list[Path]:
         )
     error_axis.set_ylabel("|position error| [m]")
     tilt_axis.set_ylabel("tilt [deg]")
-    tilt_axis.set_xlabel("Time [s]")
+    tilt_axis.set_xlabel("Time from first selected interval [s]" if phase else "Time [s]")
     for axis in (error_axis, tilt_axis):
         axis.grid(alpha=0.3)
         axis.legend(fontsize=8)
-    figure.suptitle("Run comparison")
+    figure.suptitle(f"Run comparison ({phase})" if phase else "Run comparison")
     paths.append(output / "compare_errors.png")
     figure.savefig(paths[-1], dpi=150)
 
@@ -133,11 +134,11 @@ def comparison_figures(run_dirs, labels, output_dir) -> list[Path]:
     axis.set_ylabel("y [m]")
     axis.grid(alpha=0.3)
     axis.legend(fontsize=8)
-    axis.set_title("Top view (world frame)")
+    axis.set_title(f"Top view ({phase}, world frame)" if phase else "Top view (world frame)")
     paths.append(output / "compare_top_view.png")
     figure.savefig(paths[-1], dpi=150)
     if len(run_dirs) <= len(RUN_COLORS):
-        paths += plot_comparison(run_dirs, labels, output)
+        paths += plot_comparison(run_dirs, labels, output, phase=phase)
     return paths
 
 
@@ -153,7 +154,7 @@ def compare_runs(run_dirs, output_dir, labels=None, phase=None, figures=True) ->
     table = markdown_table(rows)
     (output / "comparison.md").write_text(f"# Run comparison ({title})\n\n{table}\n", encoding="utf-8")
     write_csv(rows, output / "comparison.csv")
-    paths = comparison_figures(run_dirs, labels, output) if figures else []
+    paths = comparison_figures(run_dirs, labels, output, phase=phase) if figures else []
     return {"rows": rows, "table": table, "files": [output / "comparison.md", output / "comparison.csv", *paths]}
 
 

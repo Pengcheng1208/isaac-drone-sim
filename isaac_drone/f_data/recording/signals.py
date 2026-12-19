@@ -650,6 +650,24 @@ BASIC_FIELDS += (
     )
     # Appended after the original columns, so existing column positions are unchanged.
     + _effect_fields()
+    + (
+        _scalar(
+            "mission_phase",
+            "text",
+            _START,
+            "Mission schedule",
+            "spin_up, takeoff, start_hover, path name or hold at the interval start.",
+            dtype="string",
+        ),
+        _scalar(
+            "trajectory_phase",
+            "text",
+            "Held reference through post-step sample",
+            "Path speed law",
+            "accelerate, cruise or decelerate. Blank outside the path or for a mixed interval.",
+            dtype="string",
+        ),
+    )
 )
 BASIC_CSV_COLUMNS = tuple(column for field in BASIC_FIELDS for column in field.columns)
 BASIC_NAMES = frozenset(field.name for field in BASIC_FIELDS)
@@ -666,6 +684,9 @@ def telemetry_schema():
                 "nonfinite_numbers": "rejected",
                 "records": "All original records, including events and legacy records without basic",
                 "step_record_fields": {
+                    "mission_phase": "Mission phase at the start of the step.",
+                    "start_hover_check": "Measured departure errors and continuous dwell until the release check.",
+                    "trajectory_phase": "Path-only phase shared by the held target and full physics interval.",
                     "pre_step_state": "Physics truth at time_s. state is the feedback available to the controller.",
                     "post_step_state": "Physics truth at basic.sample_time_s after applying the recorded action.",
                     "control_updated": "True exactly when controller.compute produced a new command.",
@@ -678,6 +699,13 @@ def telemetry_schema():
                     "(reference − estimate), covariance_diag and nis; null when the controller flies on truth without "
                     "an estimator.",
                 },
+            },
+            "cruise.csv": {
+                "format": "CSV",
+                "encoding": "UTF-8",
+                "header": True,
+                "records": "Every complete cruise step, independent of CSV preview stride. Absent if none.",
+                "column_order": list(BASIC_CSV_COLUMNS),
             },
             "basic.csv": {
                 "format": "CSV",

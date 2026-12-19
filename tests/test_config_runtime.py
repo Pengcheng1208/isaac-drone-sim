@@ -228,7 +228,7 @@ def test_helix_starts_with_zero_motor_speed_and_retains_measured_ground_origin()
     assert "max |a_t|" in loop.plan_summary()
     assert loop.phase_schedule()[0] == (0.0, "spin_up")
     assert loop.phase_schedule()[1:] == loop.trajectory.phase_boundaries_s
-    assert [name for _, name in loop.phase_schedule()] == ["spin_up", "takeoff", "helix", "hold"]
+    assert [name for _, name in loop.phase_schedule()] == ["spin_up", "takeoff", "start_hover", "helix", "hold"]
     end = loop.trajectory.phase_boundaries_s[-1][0]
     assert cfg["simulation"]["duration_s"] >= end
     short = load_config(HELIX_CONFIG)

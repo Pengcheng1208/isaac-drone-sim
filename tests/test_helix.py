@@ -16,6 +16,7 @@ def config(**changes):
     values = {
         "kind": "helix",
         "takeoff_height_m": 1.0,
+        "takeoff_acceleration_m_s2": 315 / 512,
         "max_tangential_acceleration_m_s2": 315 / 512,
         "radius_m": 1.0,
         "turns": 2.0,
@@ -69,8 +70,13 @@ def test_phase_endpoints_have_exact_zero_first_four_position_derivatives(yaw_mod
     path = trajectory(yaw_mode=yaw_mode)
     p0 = initial_state().position_w
     end = path.phase_boundaries_s[-1][0]
-    assert path.motion_duration_s == pytest.approx(4 + np.hypot(4 * np.pi, 3) / 0.75 + 3)
-    for time, name, position in [(2, "takeoff", p0), (6, "helix", p0 + [0, 0, 1]), (end, "hold", p0 + [0, 0, 4])]:
+    assert path.motion_duration_s == pytest.approx(6 + np.hypot(4 * np.pi, 3) / 0.75 + 3)
+    for time, name, position in [
+        (2, "takeoff", p0),
+        (6, "start_hover", p0 + [0, 0, 1]),
+        (8, "helix", p0 + [0, 0, 1]),
+        (end, "hold", p0 + [0, 0, 4]),
+    ]:
         assert path.phase(time) == name
         reference = path.sample(time)
         np.testing.assert_allclose(reference.position_w, position, atol=2e-14)
@@ -87,7 +93,7 @@ def test_position_and_heading_are_continuous_across_every_phase(yaw_mode):
     start = path.sample(2.0)
     np.testing.assert_array_equal(start.position_w, initial_state().position_w)
     np.testing.assert_array_equal(derivatives(start), np.zeros((4, 3)))
-    for join in (6.0, path.phase_boundaries_s[-1][0]):
+    for join in (6.0, 8.0, path.phase_boundaries_s[-1][0]):
         left, middle, right = [path.sample(t) for t in (join - 1e-6, join, join + 1e-6)]
         for neighbor in (left, right):
             np.testing.assert_allclose(neighbor.position_w, middle.position_w, atol=1e-11)
@@ -104,7 +110,7 @@ def test_takeoff_is_vertical_and_helix_center_preserves_starting_position():
     center = p0[:2] - cfg["radius_m"] * np.array([np.cos(cfg["initial_phase_rad"]), np.sin(cfg["initial_phase_rad"])])
     for time in np.linspace(2, 6, 11):
         np.testing.assert_array_equal(path.sample(time).position_w[:2], p0[:2])
-    for time in np.linspace(6, path.phase_boundaries_s[-1][0], 101):
+    for time in np.linspace(8, path.phase_boundaries_s[-1][0], 101):
         reference = path.sample(time)
         assert np.linalg.norm(reference.position_w[:2] - center) == pytest.approx(cfg["radius_m"], abs=2e-14)
         assert reference.velocity_w[2] >= 0
@@ -117,7 +123,7 @@ def test_position_derivatives_through_snap_match_independent_finite_differences(
     attributes = ("position_w", "velocity_w", "acceleration_w", "jerk_w", "snap_w")
     step = 2e-4
     end = path.phase_boundaries_s[-1][0]
-    for time in (2.7, 3.9, 5.1, 7.8, (6 + end) / 2, end - 1.3, end - 0.7):
+    for time in (2.7, 3.9, 5.1, 7.8, 9.5, (8 + end) / 2, end - 1.3, end - 0.7):
         samples = {offset: path.sample(time + offset * step) for offset in (-2, -1, 0, 1, 2)}
         for order in range(1, 5):
             numerical = (
@@ -146,24 +152,26 @@ def test_helix_speed_and_tangential_acceleration_match_both_settings(turns):
     cfg = config(turns=turns)
     end = path.phase_boundaries_s[-1][0]
     # These test parameters give exactly 3 s ramps in both directions.
-    times = np.linspace(6, end, 201)
+    times = np.linspace(8, end, 201)
     speeds = np.array([np.linalg.norm(path.sample(t).velocity_w) for t in times])
-    assert np.all(np.diff(speeds[times < 9]) > 0)
+    assert np.all(np.diff(speeds[times < 11]) > 0)
     assert np.all(np.diff(speeds[times > end - 3]) < 0)
-    np.testing.assert_allclose(speeds[(times >= 9) & (times <= end - 3)], cfg["cruise_speed_m_s"], atol=1e-13)
+    np.testing.assert_allclose(speeds[(times >= 11) & (times <= end - 3)], cfg["cruise_speed_m_s"], atol=1e-13)
     np.testing.assert_allclose(speeds, speeds[::-1], atol=3e-14)
-    for time, sign in [(7.5, 1), ((6 + end) / 2, 0), (end - 1.5, -1)]:
+    for time, sign in [(9.5, 1), ((8 + end) / 2, 0), (end - 1.5, -1)]:
         ref = path.sample(time)
         tangential = np.dot(ref.velocity_w, ref.acceleration_w) / np.linalg.norm(ref.velocity_w)
         assert tangential == pytest.approx(sign * cfg["max_tangential_acceleration_m_s2"], abs=1e-12)
         assert np.linalg.norm(ref.acceleration_w[:2]) > 0.1
 
 
-def test_fixed_yaw_offset_is_reached_smoothly_during_takeoff():
+def test_fixed_yaw_offset_is_reached_smoothly_during_path_acceleration():
     path = trajectory(yaw_mode="fixed", yaw_offset_rad=0.8)
     assert path.sample(2).yaw_rad == pytest.approx(-0.4)
-    assert path.sample(4).yaw_rad == pytest.approx(0.0)
-    for time in (6, 10, 20, 30, 50):
+    assert path.sample(4).yaw_rad == pytest.approx(-0.4)
+    assert path.sample(8).yaw_rad == pytest.approx(-0.4)
+    assert path.sample(9.5).yaw_rad == pytest.approx(0.0)
+    for time in (11, 15, 20, 30, 50):
         result = path.sample(time)
         assert result.yaw_rad == pytest.approx(0.4)
         assert result.yaw_rate_rad_s == 0
@@ -174,11 +182,11 @@ def test_fixed_yaw_offset_is_reached_smoothly_during_takeoff():
 def test_tangent_yaw_follows_direction_of_motion_without_wrapping(turns):
     offset = 0.2
     path = trajectory(turns=turns, yaw_mode="tangent", yaw_offset_rad=offset)
-    start_yaw = path.sample(6).yaw_rad
+    start_yaw = path.sample(8).yaw_rad
     assert abs(start_yaw - (-0.4)) <= np.pi
     yaws = []
     end = path.phase_boundaries_s[-1][0]
-    for time in np.linspace(6.01, end - 0.01, 80):
+    for time in np.linspace(11, end - 0.01, 80):
         result = path.sample(time)
         heading = np.arctan2(result.velocity_w[1], result.velocity_w[0]) + offset
         np.testing.assert_allclose(
@@ -187,7 +195,8 @@ def test_tangent_yaw_follows_direction_of_motion_without_wrapping(turns):
         assert result.yaw_rate_rad_s * turns > 0
         yaws.append(result.yaw_rad)
     assert np.all(np.diff(yaws) * turns > 0)
-    assert path.sample(end).yaw_rad - start_yaw == pytest.approx(2 * np.pi * turns)
+    aligned = 0.3 + np.sign(turns) * np.pi / 2 + offset
+    assert path.sample(end).yaw_rad - aligned == pytest.approx(2 * np.pi * turns)
 
 
 def test_nonzero_reset_time_phase_boundaries_and_pure_order_independent_sampling():
@@ -195,8 +204,8 @@ def test_nonzero_reset_time_phase_boundaries_and_pure_order_independent_sampling
     origin = 7.2
     path.reset(initial_state(time=origin), start_time_s=origin + 2)
     end = path.phase_boundaries_s[-1][0]
-    assert path.motion_duration_s == pytest.approx(4 + np.hypot(4 * np.pi, 3) / 0.75 + 3)
-    for time, phase in [(origin + 2, "takeoff"), (origin + 6, "helix"), (end, "hold")]:
+    assert path.motion_duration_s == pytest.approx(6 + np.hypot(4 * np.pi, 3) / 0.75 + 3)
+    for time, phase in [(origin + 2, "takeoff"), (origin + 6, "start_hover"), (origin + 8, "helix"), (end, "hold")]:
         assert path.phase(time) == phase
     expected = path.sample(origin + 12.3)
     path.sample(origin + 100)

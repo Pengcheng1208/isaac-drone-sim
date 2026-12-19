@@ -68,6 +68,8 @@ def build_basic_record(
     desired_angular_velocity_d=None,
     motor_command_rps=None,
     effects=None,
+    mission_phase=None,
+    trajectory_phase=None,
 ) -> dict:
     """Build one completed-physics-interval record in explicit SI units.
 
@@ -149,6 +151,8 @@ def build_basic_record(
     force_error = None if motor is None else commanded.force_b - motor[:3]
     torque_error = None if motor is None else commanded.torque_b - motor[3:]
     result = {
+        "mission_phase": mission_phase,
+        "trajectory_phase": trajectory_phase,
         "step_start_time_s": float(before.time_s),
         "sample_time_s": float(after.time_s),
         "interval_dt_s": float(dt),

@@ -3,7 +3,7 @@
 tests/data/golden_synthetic.npz holds the synthetic CPU plant flying the
 speed-controlled helix through its automatic simulation duration and
 the hold config (airborne start at 200 rps) for 5 s. Regenerated with
-scripts/make_golden.py for prescribed ninth-degree speed ramps. Wind, rotor
+scripts/make_golden.py for a common takeoff and measured start hover. Wind, rotor
 gyroscopic torque and model mismatch are disabled. Rows are subsampled every
 ``<name>_stride`` physics steps (row k = state after step stride*(k+1)).
 Refactors must reproduce
@@ -68,7 +68,7 @@ def assert_matches_golden(name, rows):
 
 
 def test_helix_prefix_through_spin_up_takeoff_and_early_helix():
-    rows, _, record = fly("helix", 800)  # 4 s: spin-up, full takeoff, start of the helix
+    rows, _, record = fly("helix", 1200)  # 6 s: spin-up, full takeoff, start of the helix
     assert_matches_golden("helix", rows)
     assert record["mission_phase"] == "helix"
 

@@ -20,6 +20,7 @@ from isaac_drone.c_flight_control.controllers import FlightLimits, VehicleModel,
 from isaac_drone.c_flight_control.l1_trajectory import SegmentedTrajectory, build_trajectory
 from isaac_drone.c_flight_control.l1_trajectory.completion import CompletionMonitor
 from isaac_drone.c_flight_control.l1_trajectory.feasibility import validate_trajectory_feasibility
+from isaac_drone.c_flight_control.l1_trajectory.takeoff import EntryCheck, FlightTrajectory
 from isaac_drone.c_flight_control.l1_trajectory.timing import smooth_start
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult, BoundedAllocator
 from isaac_drone.d_simulation.environment import build_effects
@@ -145,9 +146,11 @@ class MotionControlLoop:
         initial = anchor.read_state(0.0)
         self.trajectory.reset(initial, start_time_s=initial.time_s + self.spin_up_s)
         self._check_reference()
+        self._path_intervals = self.trajectory.path_intervals() if self._segmented else []
+        self._entry_check = EntryCheck(self.trajectory) if isinstance(self.trajectory, FlightTrajectory) else None
         # Only the planned reference may be previewed. No future plant/estimator state.
         if hasattr(self.controller, "bind_reference"):
-            self.controller.bind_reference(self.reference)
+            self.controller.bind_reference(self._preview_reference)
         if self.mission is not None:
             self.mission.reset()
         self._pending, self._initialized = False, True
@@ -187,6 +190,12 @@ class MotionControlLoop:
         """Trajectory reference; the start pose is held during spin-up."""
         return self.trajectory.sample(max(time_s, self.trajectory.start_time_s))
 
+    def _preview_reference(self, time_s: float):
+        """Avoid path-dependent anticipatory control before the measured handoff."""
+        if self._entry_check is not None and not self._entry_check.released:
+            time_s = min(time_s, self._entry_check.start)
+        return self.reference(time_s)
+
     def plan_summary(self) -> str | None:
         """One console line describing the planned motion, or None for a pure hold."""
         if not self._segmented or not self.trajectory.segments:
@@ -203,6 +212,7 @@ class MotionControlLoop:
             "control_dt_s": self.dt_s * self.decimation,
             "trajectory_feasibility": self.feasibility,
             "mission_phases": self.phase_schedule(),
+            "trajectory_intervals": self._path_intervals,
             "state_source": self.state_source,
             "sensors": None if self.sensors is None else self.sensors.describe(),
             "estimation": {
@@ -315,6 +325,7 @@ class MotionControlLoop:
         truth = self.backend.read_state(self.time_s)
         self._pre_step_truth = deepcopy(truth)
         state = self.state_provider.read_state(self.time_s) if self.controller_uses_estimate else truth
+        entry = self._entry_check.observe(truth) if self._entry_check is not None else None
         control_updated, compute_time_ms = self._update_controller(state)
         phase = self.phase(self.time_s)
         motors = nominal_motor(self.backend.motor_parameters(), self.mismatch)
@@ -332,6 +343,7 @@ class MotionControlLoop:
             "compute_time_ms": compute_time_ms,
             "setpoint": asdict(self.setpoint),
             "mission_phase": phase,
+            "start_hover_check": entry,
             "startup_fraction": startup_fraction,
             "motor_command_rps": target_rps,
             "motor_command_thrust_n": effective_thrust,
@@ -381,6 +393,17 @@ class MotionControlLoop:
         elapsed = truth.time_s - self._pre_step_truth.time_s
         if not np.isclose(elapsed, self.dt_s, rtol=1e-9, atol=1e-12):
             raise ValueError("Actual state timestamps must span exactly one physics step")
+        # A held target can predate the current physics interval. Exclude mixed
+        # intervals from path-only metrics, even if their endpoint is in cruise.
+        piece = next(
+            (
+                name
+                for name, start, stop in self._path_intervals
+                if start <= self._reference_sample_time_s and truth.time_s <= stop
+            ),
+            None,
+        )
+        self._record["trajectory_phase"] = piece
         self._record["basic"] = build_basic_record(
             self._pre_step_truth,
             truth,
@@ -395,6 +418,8 @@ class MotionControlLoop:
             desired_angular_velocity_d=self._interval_diagnostics.desired_angular_velocity_d,
             motor_command_rps=self._record["motor_command_rps"],
             effects=self._record["effects"],
+            mission_phase=self._record["mission_phase"],
+            trajectory_phase=piece,
         )
         self._pending = False
         return deepcopy(self._record)

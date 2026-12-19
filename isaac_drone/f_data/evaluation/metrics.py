@@ -77,6 +77,7 @@ def load_records(run, *, metrics_only=False) -> tuple[list[dict], dict | None]:
                     basic = record["basic"]
                     record = {
                         "basic": {key: basic[key] for key in METRIC_SIGNALS if key in basic},
+                        "trajectory_phase": record.get("trajectory_phase"),
                         "mission_phase": record.get("mission_phase", "unknown"),
                         "allocation_saturated": record.get("allocation_saturated"),
                         "mission": {"achieved": (record.get("mission") or {}).get("achieved")},
@@ -144,6 +145,14 @@ def phase_metrics(records: list[dict]) -> dict:
     }
 
 
+def phase_labels(record):
+    """Primary mission bucket and optional nested path-only bucket."""
+    yield record.get("mission_phase", "unknown")
+    piece = record.get("trajectory_phase")
+    if piece and piece != record.get("mission_phase"):
+        yield piece
+
+
 def compute_metrics(run, loaded=None) -> dict:
     """Metrics for one run directory (or telemetry.jsonl path); ``loaded`` reuses load_records() output."""
     path = _telemetry_path(run)
@@ -163,7 +172,8 @@ def compute_metrics(run, loaded=None) -> dict:
     )
     phases: dict[str, list] = {}
     for record in records:
-        phases.setdefault(record.get("mission_phase", "unknown"), []).append(record)
+        for name in phase_labels(record):
+            phases.setdefault(name, []).append(record)
     completion = next(
         (record["basic"]["sample_time_s"] for record in records if (record.get("mission") or {}).get("achieved")), None
     )

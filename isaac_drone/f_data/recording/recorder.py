@@ -139,6 +139,7 @@ class RunRecorder:
         except BaseException:
             self._streams.close()
             raise
+        self._cruise_stream = None
         self._flush_interval = int(interval)
         self._count = 0
         self._closed = False
@@ -153,11 +154,19 @@ class RunRecorder:
         # a JSONL record without its matching CSV row, nor the reverse.
         json_line = dump_json(record) + "\n"
         basic = record.get("basic") if isinstance(record, Mapping) else None
-        csv_line = None if basic is None or not include_csv else _basic_csv_row(basic)
+        cruise = isinstance(basic, Mapping) and basic.get("trajectory_phase") == "cruise"
+        csv_line = _basic_csv_row(basic) if basic is not None and (cruise or include_csv) else None
         try:
             self._stream.write(json_line)
-            if csv_line is not None:
+            if include_csv and csv_line is not None:
                 self._csv_stream.write(csv_line)
+            if cruise:
+                if self._cruise_stream is None:
+                    self._cruise_stream = self._streams.enter_context(
+                        (self.path / "cruise.csv").open("x", encoding="utf-8", newline="")
+                    )
+                    self._cruise_stream.write(_csv_line(BASIC_CSV_COLUMNS))
+                self._cruise_stream.write(csv_line)
             self._count += 1
             if self._count % self._flush_interval == 0:
                 self.flush()
@@ -168,12 +177,14 @@ class RunRecorder:
             raise
 
     def flush(self):
-        """Flush both streams so callers can inspect a live run consistently."""
+        """Flush all streams so callers can inspect a live run consistently."""
         if self._closed:
             raise ValueError("Cannot flush a closed RunRecorder")
         try:
             self._stream.flush()
             self._csv_stream.flush()
+            if self._cruise_stream is not None:
+                self._cruise_stream.flush()
         except (OSError, ValueError):
             self._failed = True
             raise

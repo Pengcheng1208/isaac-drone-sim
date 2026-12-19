@@ -1,0 +1,19 @@
+# 共用地面起转和初始条件。运动任务在此基础上选择轨迹。
+simulation:
+  duration_s: null              # 自动覆盖起转、起飞、轨迹和终点悬停检查
+
+vehicle:
+  initial_state:
+    pos: [0.0, 0.0, 1.0]        # 使用 XY；ground launch 按真实碰撞形状重新计算初始 Z
+    rps:                        # 地面起飞：所有电机从零速开始
+      back_left_prop: 0.0
+      back_right_prop: 0.0
+      front_left_prop: 0.0
+      front_right_prop: 0.0
+  launch:
+    from_ground: true
+    spin_up_s: 2.0              # 电机从零速平滑起转
+
+effects:
+  wind:
+    start_time_s: 2.0           # 风在起转结束时直接出现

@@ -51,6 +51,8 @@ def nominal_requirement(reference, mass: float, inertia: np.ndarray, gravity: np
 
 def _sample_count(segment, law, name: str, start: float, end: float) -> int:
     """Use an even interval count to include the exact middle of each ramp."""
+    if name == "stationary":
+        return 3
     fraction = law.cruise_rate * (end - start) * (1.0 if name == "cruise" else 0.5)
     return max(33, 2 * math.ceil(8 * segment.revolutions * fraction) + 1)
 
@@ -78,8 +80,8 @@ def validate_trajectory_feasibility(
     state is a *necessary planning screen*, not a claim the real controller has
     zero errors or the real motors have instantaneous response. A finite grid
     can miss violations between samples, and no feedback/disturbance reserve
-    is assumed. Yaw is affine in each segment's progress, so the exact yaw-rate
-    peak is |yaw change| times the law's exact peak progress rate.
+    is assumed. Heading is affine in progress unless the path provides its own
+    analytic peak for a smooth heading transition.
     """
     if not isinstance(trajectory, SegmentedTrajectory):
         raise TypeError("Feasibility checks require a SegmentedTrajectory")
@@ -109,7 +111,12 @@ def validate_trajectory_feasibility(
 
     laws = trajectory.time_laws
     segments = {segment.name: segment for segment in trajectory.segments}
-    yaw_peaks = {name: abs(segment.yaw_change_rad) * laws[name].peak_rate for name, segment in segments.items()}
+    yaw_peaks = {
+        name: segment.yaw_rate_peak_rad_s
+        if segment.yaw_rate_peak_rad_s is not None
+        else abs(segment.yaw_change_rad) * laws[name].peak_rate
+        for name, segment in segments.items()
+    }
     yaw_peak = max(yaw_peaks.values(), default=0.0)
     for name, peak in yaw_peaks.items():
         if peak > maximum_yaw_rate + 1e-12 * max(1.0, maximum_yaw_rate):

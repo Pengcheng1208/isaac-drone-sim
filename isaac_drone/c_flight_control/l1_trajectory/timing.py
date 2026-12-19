@@ -67,6 +67,22 @@ def _positive(value, name: str) -> float:
 PEAK_SLOPE = 315.0 / 128.0
 
 
+class HoverTimeLaw:
+    """Finite stationary reference before entering a path. No distance or progress."""
+
+    peak_rate = 0.0
+
+    def __init__(self, duration_s: float):
+        self.duration_s = _positive(duration_s, "start_hover_s")
+        self.segments = (("stationary", 0.0, self.duration_s),)
+
+    def derivatives(self, time_s: float) -> np.ndarray:
+        return np.zeros(5)
+
+    def describe(self) -> dict:
+        return {"kind": "stationary", "duration_s": self.duration_s}
+
+
 class CruiseTimeLaw:
     """Accelerate over T_a, cruise at rate r, decelerate over T_d.
 
@@ -179,7 +195,9 @@ def timing_summary(feasibility_report: dict) -> str:
     """One console line: phase durations, peak speeds and peak rotor utilization."""
     timing = feasibility_report["timing"]
     parts = [
-        f"{phase} {item['duration_s']:.2f} s (ramps {item['accelerate_s']:.2f}/{item['decelerate_s']:.2f} s, "
+        f"{phase} {item['duration_s']:.2f} s"
+        if item["kind"] == "stationary"
+        else f"{phase} {item['duration_s']:.2f} s (ramps {item['accelerate_s']:.2f}/{item['decelerate_s']:.2f} s, "
         f"cruise {item['cruise_s']:.2f} s), peak {item['peak_speed_m_s']:.2f} m/s, "
         f"max |a_t| {item['max_tangential_acceleration_m_s2']:.2f} m/s²"
         for phase, item in timing["phases"].items()
