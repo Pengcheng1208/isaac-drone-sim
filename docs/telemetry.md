@@ -178,7 +178,7 @@ The world-frame angular acceleration is computed by differencing the world-frame
 
 ## Where the motor speed comes from
 
-The rotor joints are fixed. Each rotor applies its limited speed immediately. The thrust is its sampled coefficient times squared speed in rev/s.
+The rotor joints are fixed. Each rotor applies its limited speed immediately. The physical thrust is the actual coefficient times squared speed in rev/s. Run metadata stores `nominal_thrust_coefficient_n_per_rps2` and backend telemetry stores `motor_thrust_coefficient_n_per_rps2` in canonical rotor order. The basic record uses the nominal command after the launch ramp for `motor_thrust_command_n`. Its difference from `motor_thrust_applied_n` captures coefficient errors and physical limiting. The native `backend.commanded_thrust_n` refers to the backend buffer after those effects.
 
 The rotor order is fixed as back-left BL, back-right BR, front-left FL, front-right FR. The recorded values are non-negative magnitudes; the sign of the reaction torque in the config does not represent a measured mechanical rotation direction.
 

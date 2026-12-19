@@ -429,8 +429,8 @@ BASIC_FIELDS = (
         "N",
         "along each configured rotor thrust axis",
         _START,
-        "Backend commanded per-rotor thrust after allocation",
-        "Fixed BL, BR, FL, FR order; command before native actuator dynamics, not applied thrust.",
+        "Nominal thrust at each commanded rotor speed",
+        "BL, BR, FL, FR order after launch ramp and nominal limiting, before physical coefficient errors.",
         _ROTORS,
     ),
     _vector(

@@ -8,6 +8,7 @@ import pytest
 from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
 from isaac_drone.a_infrastructure.config import ConfigurationError, assert_flight_ready, load_config
 from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.d_simulation.vehicle.parameters import nominal_motor
 
 
 def physical_matrix(axis=(0.0, 0.0, 1.0)):
@@ -59,6 +60,9 @@ class Backend:
 
     def read_state(self, time_s):
         return VehicleState(time_s, np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0, 0.0]), np.zeros(3), np.zeros(3))
+
+    def nominal_motor_parameters(self):
+        return nominal_motor([1e-5] * 4, [0.1, 10.0])
 
     def motor_parameters(self):
         return {

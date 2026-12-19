@@ -16,7 +16,13 @@ import numpy as np
 
 from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
 from isaac_drone.a_infrastructure.common.validation import finite_array
-from isaac_drone.d_simulation.vehicle.parameters import limited_rotor_speeds, thrust_to_motor_speeds
+from isaac_drone.d_simulation.vehicle.parameters import (
+    actual_motor_coefficients,
+    limited_rotor_speeds,
+    nominal_motor,
+    reference_coefficient,
+    thrust_to_motor_speeds,
+)
 
 # Legacy schema slots remain writable even when the native default is None.
 _NULLABLE_CONFIG_TYPES = {
@@ -175,6 +181,9 @@ def make_robot_cfg(config, asset_path):
         and list(thruster_values["thruster_names_expr"]) != expected_names
     ):
         raise ValueError("ARL thruster_names_expr defines the action order and cannot be changed")
+    # Disable native resampling. The backend owns the four seeded deviations.
+    if "thrust_const_range" in thruster_values:
+        thruster_values = dict(thruster_values, thrust_const_range=[reference_coefficient(thruster_values)] * 2)
     override_native(cfg.actuators["thrusters"], thruster_values, "thrusters")
     cfg.actuators["thrusters"].dt = float(config["simulation"]["dt"])
     if "allocation_matrix" in values:
@@ -636,6 +645,20 @@ class ARLBackend:
             self.robot.data.computed_thrust[:, indices] = thrust
             self.robot.data.applied_thrust[:, indices] = thrust
 
+    def nominal_motor_parameters(self):
+        """Controller calibration from YAML alone, independent of native actuator buffers."""
+        thrusters = self.config["vehicle"]["thrusters"]
+        return nominal_motor(np.full(4, reference_coefficient(thrusters)), thrusters["thrust_range"])
+
+    def _reset_coefficients(self):
+        if "thrusters" not in self.config["vehicle"]:
+            return  # Direct native bridge with no experiment calibration.
+        nominal = self.nominal_motor_parameters()["nominal_kf"]
+        actual = actual_motor_coefficients(self.config, nominal)
+        native = actual[self._native_to_canonical]
+        for _, actuator, indices in self._actuator_groups():
+            actuator.thrust_const[:] = _native(native[None, indices], actuator.thrust_const)
+
     def motor_parameters(self):
         """Return current rotor parameters in canonical order."""
         kf, minimum, maximum = (np.empty(4) for _ in range(3))
@@ -656,9 +679,9 @@ class ARLBackend:
         }
 
     def thrust_to_motor_speeds(self, thrust_n):
-        parameters = self.motor_parameters()
+        parameters = self.nominal_motor_parameters()
         return thrust_to_motor_speeds(
-            thrust_n, parameters["sampled_kf"], parameters["thrust_min_n"], parameters["thrust_max_n"]
+            thrust_n, parameters["nominal_kf"], parameters["thrust_min_n"], parameters["thrust_max_n"]
         )
 
     def apply_motor_speeds(self, target_rps, external_wrench):
@@ -738,6 +761,7 @@ class ARLBackend:
         # _ALL_INDICES to index torch thrust_target. An explicit list follows
         # its supported torch-index conversion while still resetting motors.
         self.robot.reset(env_ids=[0])
+        self._reset_coefficients()
         initial = self.config["vehicle"]["initial_state"]
         q = finite_array(initial["quaternion_wxyz"], (4,), "initial quaternion")
         position = finite_array(

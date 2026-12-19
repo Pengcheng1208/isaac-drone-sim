@@ -12,7 +12,6 @@ import sys
 
 import numpy as np
 
-from isaac_drone.a_infrastructure.config import seed_for
 from isaac_drone.f_data.recording.recorder import asset_hashes, dump_json
 
 LIMITATIONS = [
@@ -159,7 +158,7 @@ def run_simulation(
     from isaac_drone.b_experiments.loop import MotionControlLoop
     from isaac_drone.b_experiments.runner import run_experiment
 
-    seed_everything(seed_for(config, "actuator"))
+    seed_everything(config["simulation"]["seed"])
     sim, robot, backend = build_scene(config, asset_path)
     if inspect_only:
         backend.reset()

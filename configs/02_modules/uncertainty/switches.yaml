@@ -12,7 +12,7 @@ uncertainty:
     inertia_x: false
     inertia_y: false
     inertia_z: false
-    thrust_coefficient: false
+    thrust_coefficient: false # 四桨共用 model_mismatch.thrust_coefficient_ratio，关闭时为 1
     reaction_torque: false
   sensors:                   # 不改变传感器是否采样
     accelerometer: false
@@ -26,4 +26,4 @@ uncertainty:
   environment:
     wind: false              # 一起启用风速场和机身气动力
   actuator:
-    thrust_coefficient: false
+    thrust_coefficient: false # 每桨独立均匀采样，整次实验固定。范围由 thrust_const_range 给出

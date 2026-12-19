@@ -24,7 +24,7 @@ from isaac_drone.c_flight_control.l1_trajectory.takeoff import EntryCheck, Fligh
 from isaac_drone.c_flight_control.l1_trajectory.timing import smooth_start
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult, BoundedAllocator
 from isaac_drone.d_simulation.environment import build_effects
-from isaac_drone.d_simulation.vehicle.parameters import nominal_mass, nominal_motor, thrust_to_motor_speeds
+from isaac_drone.d_simulation.vehicle.parameters import nominal_mass, thrust_to_motor_speeds
 from isaac_drone.e_sensing.estimation import (
     DEFAULT_ESTIMATION,
     ESTIMATION_MODES,
@@ -117,7 +117,8 @@ class MotionControlLoop:
             pairing = getattr(self.backend, "specific_force_attitude_pairing", DEFAULT_ATTITUDE_PAIRING)
             self.sensors.bind_vehicle(self.backend.mass_properties(), pairing)
             self.sensors.reset(seed_for(self.config, "sensors"))
-        parameters = nominal_motor(self.backend.motor_parameters(), self.mismatch)
+        self._motor_calibration = self.backend.nominal_motor_parameters()
+        parameters = self._motor_calibration
         gravity = np.array(self.config["simulation"]["gravity"], dtype=float)
         nominal_matrix = matrix.copy()
         nominal_matrix[5] /= self.mismatch["reaction_torque_ratio"]
@@ -217,6 +218,7 @@ class MotionControlLoop:
         return {
             "controller_kind": self.controller_kind,
             "nominal_vehicle": asdict(self.vehicle),
+            "nominal_thrust_coefficient_n_per_rps2": self._motor_calibration["nominal_kf"].tolist(),
             "control_dt_s": self.dt_s * self.decimation,
             "trajectory_feasibility": self.feasibility,
             "mission_phases": self.phase_schedule(),
@@ -297,17 +299,17 @@ class MotionControlLoop:
                 self._requested_wrench.vector - achieved.vector,
                 bool(np.any(thrusts <= lower) or np.any(thrusts >= upper)),
             )
-        target_rps = thrust_to_motor_speeds(allocation.thrusts_n, motor_parameters["sampled_kf"], lower, upper)
+        target_rps = thrust_to_motor_speeds(allocation.thrusts_n, motor_parameters["nominal_kf"], lower, upper)
         startup_fraction = 1.0
         if phase == SPIN_UP_PHASE:
             startup_fraction = smooth_start(self.time_s, self.spin_up_s)
             target_rps = target_rps * startup_fraction
         # Preserve the native minimum for an enabled motor; explicit zero is
-        # stopped. Dynamics still make the actual rotor spin-up continuous.
+        # stopped. The backend applies the physical limits separately.
         target_rps = np.where(
             target_rps == 0, 0.0, np.clip(target_rps, motor_parameters["rps_min"], motor_parameters["rps_max"])
         )
-        effective_thrust = motor_parameters["sampled_kf"] * target_rps**2
+        effective_thrust = motor_parameters["nominal_kf"] * target_rps**2
         effective_wrench = Wrench.from_vector(self.allocator.matrix @ effective_thrust)
         self.controller.notify_allocation(
             AllocationResult(
@@ -336,8 +338,7 @@ class MotionControlLoop:
         entry = self._entry_check.observe(truth) if self._entry_check is not None else None
         control_updated, compute_time_ms = self._update_controller(state)
         phase = self.phase(self.time_s)
-        motors = nominal_motor(self.backend.motor_parameters(), self.mismatch)
-        allocation, startup_fraction, target_rps, effective_thrust = self._motor_command(motors, phase)
+        allocation, startup_fraction, target_rps, effective_thrust = self._motor_command(self._motor_calibration, phase)
         external, gyroscopic, effects_diagnostics = self._apply_forces(truth, target_rps)
         self._previous_thrust = effective_thrust.copy()
         self._pending = True
@@ -425,6 +426,7 @@ class MotionControlLoop:
             desired_rotation_w=self._interval_diagnostics.desired_rotation_w,
             desired_angular_velocity_d=self._interval_diagnostics.desired_angular_velocity_d,
             motor_command_rps=self._record["motor_command_rps"],
+            motor_command_thrust_n=self._record["motor_command_thrust_n"],
             effects=self._record["effects"],
             mission_phase=self._record["mission_phase"],
             trajectory_phase=piece,

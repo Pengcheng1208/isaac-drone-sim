@@ -116,14 +116,24 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 仅当 `uncertainty.enabled` 和相应分项均为 `true` 时，系统才会采用该项配置值。每次加载都从原始 YAML 重新解析，开关关闭不会改写文件。目录中的 `config.json` 保存本次实际生效的参数。修改实验时请从 YAML 入口重新加载，避免从已置零的记录反推原始参数。
 
 - **模型失配**。使用 `uncertainty.model` 中的质量、三轴惯量、推力系数和反扭矩比例开关。关闭时相应比例为 1。开启时需在 `model_mismatch` 指定希望测试的比例。
-- **旋翼推力**。转速在当前物理步限幅生效，零指令立即停转。`uncertainty.actuator.thrust_coefficient` 控制推力系数采样。地面起飞的平滑起转由 `vehicle.launch.spin_up_s` 指定。
+- **旋翼推力**。转速在当前物理步限幅生效，零指令立即停转。`uncertainty.actuator.thrust_coefficient` 单独启用各桨独立偏差。地面起飞的平滑起转由 `vehicle.launch.spin_up_s` 指定。
 - **测量**。`uncertainty.sensors` 中的传感器分项选择各自静态误差、量化与白噪声，GPS 分项还包括位置相关噪声。`bias_drift` 单独控制三轴传感器和气压计的漂移，`vibration` 控制 IMU 振动，`measurement_delay` 控制各通道延迟。开关不改变采样和安装位置。真值反馈下，改变测量误差只影响记录的传感器读数。正式实验使用 `estimation.mode: truth` 和 `kind: null`。旧版真值配置中的 `kind: passthrough` 会被忽略。透传实现只在测试中加载。仅保留 `truth` 和 `closed_loop`。后者需要已注册的融合算法，目前选择它会在仿真启动前报错。
 - **环境**。`uncertainty.environment.wind` 联动风场和机身阻力。OU 随机过程只生成风速。每个物理步根据机体相对空气速度求一次力和力矩，直接传到物理后端。控制器通过状态反馈感知运动变化。
-- **随机种子**。Isaac 初始化和电机参数采样使用 `seeds.actuator`，外界扰动使用 `seeds.environment`，传感器误差使用 `seeds.sensors`。留空时继承 `simulation.seed`。做配对实验时可固定电机和环境种子，仅改变传感器种子。
+- **随机种子**。Isaac 初始化使用 `simulation.seed`，四桨偏差使用独立的 `seeds.actuator`，外界扰动使用 `seeds.environment`，传感器误差使用 `seeds.sensors`。留空时继承 `simulation.seed`。做配对实验时可固定电机和环境种子，仅改变传感器种子。
+
+## 电机偏差的两种来源
+
+四桨标称系数 $K_0$ 取 `vehicle.thrusters.thrust_const_range` 两个端点 $L,H$ 的中点。调节偏差幅度时保持中点不变。飞控、轨迹可行性检查和分配器只使用标称参数。物理后端在重置时确定实际系数，飞行过程中保持不变。
+
+- `uncertainty.model.thrust_coefficient` 启用四桨共同的 $r$，取值来自 `model_mismatch.thrust_coefficient_ratio`，默认 1。单独打开开关而保留 1 不会产生系统性偏差。
+- `uncertainty.actuator.thrust_coefficient` 为每个电机独立抽取一次 $δ_i$，均匀分布在 $[-s,s]$，其中 $s=(H-L)/(H+L)$。关闭时 $δ_i=0$。每次抽样的四个偏差无需恰好相加为零。
+- 物理系数 $K_i=K_0 r(1+δ_i)$。未触发物理限幅时，实际推力等于标称指令乘以 $r(1+δ_i)$。后端单独执行物理推力上下限，零指令仍然停转。
+
+[电机偏差示例](../configs/04_experiments/helix_motor.yaml)使用 $r=0.95$、$s=0.05$ 和电机种子 13。每桨指令 4 N 时，单独开启 Model 得到每桨 3.8 N，同时打开两项后理论范围为 3.61 到 3.99 N。示例数值仅用于验证，未做硬件标定。切换控制器时保留相同种子和幅值，比较新一组电机时只换电机种子。
 
 ## 复现实验
 
-原有的独立随机外力、旋翼风和电机延迟参数已移除。旧螺旋配置还需删除 `takeoff_duration_s`、`helix_duration_s`、`thrust_utilization`，继承或填写上面的两个参数，并将 `simulation.duration_s` 设为 `null` 以自动计算仿真时长。要复现旧实验，请使用对应提交。
+电机随机偏差现在必须显式开启，旧版直接运行任务时的原生采样结果无法用新版本的相同种子复现。原有的独立随机外力、旋翼风和电机延迟参数已移除。旧螺旋配置还需删除 `takeoff_duration_s`、`helix_duration_s`、`thrust_utilization`，继承或填写上面的两个参数，并将 `simulation.duration_s` 设为 `null` 以自动计算仿真时长。要复现旧实验，请使用对应提交。
 
 ## 时间规划与控制方式
 

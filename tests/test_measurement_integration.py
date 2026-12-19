@@ -13,6 +13,7 @@ from isaac_drone.a_infrastructure.common.rotations import quaternion_to_matrix
 from isaac_drone.a_infrastructure.common.types import MassProperties, TrajectorySetpoint, VehicleState, Wrench
 from isaac_drone.a_infrastructure.config import load_config
 from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.d_simulation.vehicle.parameters import nominal_motor
 from isaac_drone.f_data.recording.measurements import build_basic_record
 
 
@@ -187,6 +188,9 @@ class ScriptedBackend:
             np.array([0.0, 0.0, 2.0]) + self.initial_velocity * time_s + 0.5 * self.acceleration * time_s * time_s
         )
         return state(time_s, position=position, velocity=self.initial_velocity + self.acceleration * time_s)
+
+    def nominal_motor_parameters(self):
+        return nominal_motor([1e-5] * 4, [0.1, 10.0])
 
     def motor_parameters(self):
         return {

@@ -18,7 +18,9 @@ vehicle:
   thrusters:
     thruster_names_expr: [back_left_prop, back_right_prop, front_left_prop, front_right_prop]
     thrust_range: [0.1, 10.0]       # 每桨 [N]，保留原模型的非零下限
-    thrust_const_range: [0.00000926312, 0.00001826312]  # N/(rps²)，reset 时采样
+    # 中点 K0 固定供飞控使用，单位 N/(rps²)。左右端点决定单桨随机偏差范围。
+    # 原始范围约为 ±32.7%，属于宽范围测试值。调宽度时保持中点不变。
+    thrust_const_range: [0.00000926312, 0.00001826312]
     torque_to_thrust_ratio: 0.07   # [m]，反扭矩/推力
   initial_state:
     pos: [0.0, 0.0, 1.0]          # 根链接原点；非质心位置 [m]
@@ -63,5 +65,5 @@ allocation:
 model_mismatch:                 # 对象实际值 / 控制器与规划器所用标称值；全为 1 时无失配（默认停用）
   mass_ratio: 1.0               # Δm：例如 1.2 = 对象比控制器以为的重 20%
   inertia_ratio: [1.0, 1.0, 1.0]  # ΔI 逐轴
-  thrust_coefficient_ratio: 1.0 # ΔK_T：实际每桨推力 = ratio × 控制器以为的推力
+  thrust_coefficient_ratio: 1.0 # 四桨共同系数 r，物理后端使用 K_i = K0 × r × (1 + δ_i)
   reaction_torque_ratio: 1.0    # ΔK_D：实际反扭矩系数 / 标称

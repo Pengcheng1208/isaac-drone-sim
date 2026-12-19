@@ -4,6 +4,7 @@ import numpy as np
 
 from isaac_drone.a_infrastructure.common.types import MassProperties
 from isaac_drone.a_infrastructure.common.validation import finite_array
+from isaac_drone.b_experiments.uncertainty import seed_for
 
 
 def nominal_mass(truth: MassProperties, mismatch: dict) -> MassProperties:
@@ -12,30 +13,55 @@ def nominal_mass(truth: MassProperties, mismatch: dict) -> MassProperties:
     return MassProperties(truth.mass_kg / mismatch["mass_ratio"], inertia, truth.com_b)
 
 
-def nominal_motor(parameters: dict, mismatch: dict) -> dict:
-    """Motor parameters as the model believes them; rps limits stay hardware limits."""
-    ratio = mismatch["thrust_coefficient_ratio"]
+def nominal_motor(coefficients, thrust_range) -> dict:
+    """Preflight calibration only. All command limits use these fixed coefficients."""
+    kf = finite_array(coefficients, (4,), "nominal thrust coefficients").copy()
+    lower, upper = finite_array(thrust_range, (2,), "nominal thrust range")
+    if np.any(kf <= 0) or lower < 0 or upper <= 0 or upper < lower:
+        raise ValueError("Invalid nominal rotor calibration")
     return {
-        "sampled_kf": finite_array(parameters["sampled_kf"], (4,), "sampled kf") / ratio,
-        "thrust_min_n": finite_array(parameters["thrust_min_n"], (4,), "motor minimum thrust") / ratio,
-        "thrust_max_n": finite_array(parameters["thrust_max_n"], (4,), "motor maximum thrust") / ratio,
-        "rps_min": parameters["rps_min"],
-        "rps_max": parameters["rps_max"],
-        "current_rps": finite_array(parameters["current_rps"], (4,), "current motor rps"),
+        "nominal_kf": kf,
+        "thrust_min_n": np.full(4, lower),
+        "thrust_max_n": np.full(4, upper),
+        "rps_min": np.sqrt(lower / kf),
+        "rps_max": np.sqrt(upper / kf),
     }
 
 
-def thrust_to_motor_speeds(thrust_n, sampled_kf, thrust_min_n, thrust_max_n):
+def reference_coefficient(thrusters: dict) -> float:
+    """The midpoint stays fixed when the uncertainty switch collapses the interval."""
+    low, high = thrusters["thrust_const_range"]
+    return (low + high) / 2
+
+
+def actual_motor_coefficients(config: dict, nominal_kf) -> np.ndarray:
+    """Plant only. Draw once per run in BL, BR, FL, FR order, independent of simulator RNG."""
+    kf = finite_array(nominal_kf, (4,), "nominal thrust coefficients")
+    ratio = config["model_mismatch"]["thrust_coefficient_ratio"]
+    actual = kf * ratio
+    switches = config.get("uncertainty", {})
+    if switches.get("enabled") and switches.get("actuator", {}).get("thrust_coefficient"):
+        low, high = config["vehicle"]["thrusters"]["thrust_const_range"]
+        spread = (high - low) / (high + low)
+        seed = np.random.SeedSequence([seed_for(config, "actuator"), 0x4D4F544F])
+        rng = np.random.default_rng(seed)
+        actual *= 1.0 + rng.uniform(-spread, spread, size=4)
+    if not np.isfinite(actual).all() or np.any(actual <= 0):
+        raise ValueError("Actual motor coefficients must be finite and positive")
+    return actual
+
+
+def thrust_to_motor_speeds(thrust_n, nominal_kf, thrust_min_n, thrust_max_n):
     """Convert nonnegative rotor thrust requests to limited RPS magnitudes.
 
     Zero stays zero (motor off); positive requests retain each motor's original
     operating lower bound.
     """
-    kf = np.asarray(sampled_kf, dtype=np.float64)
+    kf = np.asarray(nominal_kf, dtype=np.float64)
     if kf.ndim != 1:
-        raise ValueError("sampled_kf must be a one-dimensional motor array")
+        raise ValueError("nominal_kf must be a one-dimensional motor array")
     shape = kf.shape
-    kf = finite_array(kf, shape, "sampled_kf")
+    kf = finite_array(kf, shape, "nominal_kf")
     thrust = finite_array(thrust_n, shape, "rotor thrust request")
     lower = finite_array(thrust_min_n, shape, "minimum running thrust")
     upper = finite_array(thrust_max_n, shape, "maximum thrust")

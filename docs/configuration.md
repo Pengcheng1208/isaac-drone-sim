@@ -55,6 +55,15 @@ The full config after overrides is written to `config.json` in the run directory
 
 `vehicle.launch.spin_up_s`: during spin-up, the reference stays at the start point and the motor command is multiplied by a smooth 0→1 envelope, and the trajectory starts only when spin-up ends. For ground takeoff this value must be > 0. For ground takeoff, the trajectory is anchored to the backend ground truth (the physical placement position); for an airborne start, it is anchored to the state the controller sees (which can be the estimator output).
 
+### Rotor coefficient errors
+
+The controller uses the midpoint of `vehicle.thrusters.thrust_const_range` in N/(rev/s)². Keep the midpoint fixed when editing the spread. In experiment profiles enable `uncertainty.enabled` and select either or both of the following.
+
+- `uncertainty.model.thrust_coefficient` applies `model_mismatch.thrust_coefficient_ratio` to the plant across all rotors. Its neutral value is 1.
+- `uncertainty.actuator.thrust_coefficient` samples independently and uniformly over the configured interval before the common scale factor. The seed is `seeds.actuator`, falling back to `simulation.seed`. Replaying the same seed reproduces the same hardware variation. No independent variation is sampled without the experiment switch.
+
+The command conversion and the controller's saturation feedback use nominal limits. The backend applies physical limits and records the actual thrust. See [the four paired cases](../configs/README.md).
+
 ### Wind and airframe drag
 
 The V6 experiment switches `uncertainty.enabled` and `uncertainty.environment.wind` jointly enable the entire path. Task files without the experiment switches use `effects.wind.enabled` directly. Wind is specified in world coordinates in m/s.
@@ -151,7 +160,7 @@ class MyGains:
 
 class MyController:
     output = "wrench"            # or "rotor_thrust": outputs per-rotor thrust directly (e.g. a learned policy), only clipped to the limits
-    def __init__(self, gains, vehicle, limits): ...   # vehicle: actual mass/inertia/allocation matrix/thrust limits/control period
+    def __init__(self, gains, vehicle, limits): ...   # vehicle: nominal mass/inertia/allocation matrix/thrust limits/control period
     def reset(self): ...
     def compute(self, state, setpoint, dt_s): ...      # returns a Wrench (body frame, about the center of mass) or per-rotor thrust
     def notify_allocation(self, result): ...           # allocation result, used for anti-windup; can be ignored

@@ -17,7 +17,12 @@ import numpy as np
 
 from isaac_drone.a_infrastructure.common.rotations import quaternion_to_matrix
 from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
-from isaac_drone.d_simulation.vehicle.parameters import limited_rotor_speeds, thrust_to_motor_speeds
+from isaac_drone.d_simulation.vehicle.parameters import (
+    actual_motor_coefficients,
+    limited_rotor_speeds,
+    nominal_motor,
+    thrust_to_motor_speeds,
+)
 
 ROTOR_NAMES = ("back_left_prop", "back_right_prop", "front_left_prop", "front_right_prop")
 
@@ -65,7 +70,6 @@ class SyntheticBackend:
         reaction = p.torque_to_thrust_ratio_m * np.asarray(config["vehicle"]["rotor_directions"], dtype=float)
         moments = np.cross(origins - self.mass.com_b, axes) + reaction[:, None] * axes
         self.allocation_matrix_b = np.vstack((axes.T, moments.T))
-        self.kf = np.asarray(p.thrust_coefficients_n_per_rps2)
         self.contact_floor_z = p.com_support_height_m
         self.reset()
 
@@ -78,6 +82,7 @@ class SyntheticBackend:
         return root
 
     def reset(self, initial_position_w=None):
+        self.kf = actual_motor_coefficients(self.config, self.nominal_motor_parameters()["nominal_kf"])
         initial = self.config["vehicle"]["initial_state"]
         root = np.asarray(initial["pos"] if initial_position_w is None else initial_position_w, dtype=float)
         quaternion = np.asarray(initial["quaternion_wxyz"], dtype=float)
@@ -105,6 +110,10 @@ class SyntheticBackend:
             time_s, self.position.copy(), self.quaternion.copy(), self.velocity.copy(), self.omega.copy()
         )
 
+    def nominal_motor_parameters(self):
+        # This fixture has a known asymmetric calibration before uncertainty is applied.
+        return nominal_motor(self.parameters.thrust_coefficients_n_per_rps2, self.parameters.thrust_range_n)
+
     def motor_parameters(self):
         lower, upper = self.parameters.thrust_range_n
         return {
@@ -118,8 +127,8 @@ class SyntheticBackend:
         }
 
     def thrust_to_motor_speeds(self, thrust):
-        params = self.motor_parameters()
-        return thrust_to_motor_speeds(thrust, params["sampled_kf"], params["thrust_min_n"], params["thrust_max_n"])
+        params = self.nominal_motor_parameters()
+        return thrust_to_motor_speeds(thrust, params["nominal_kf"], params["thrust_min_n"], params["thrust_max_n"])
 
     def apply_motor_speeds(self, targets, external):
         if self.motor_step_count != self.physics_step_count:
@@ -172,6 +181,7 @@ class SyntheticBackend:
         applied = self._applied_thrust().copy()
         return {
             "motor_speed_rps": speed,
+            "motor_thrust_coefficient_n_per_rps2": self.kf.copy(),
             "motor_speed_rpm": speed * 60,
             "motor_speed_rad_s": speed * 2 * np.pi,
             "commanded_thrust_n": applied.copy(),

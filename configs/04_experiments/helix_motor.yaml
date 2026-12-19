@@ -1,0 +1,16 @@
+# 推力不确定性示例。统一减小 5%，每桨再独立偏差 ±5%，均为演示值。
+extends: helix.yaml
+uncertainty:
+  enabled: true
+  model:
+    thrust_coefficient: true
+  actuator:
+    thrust_coefficient: true
+model_mismatch:
+  thrust_coefficient_ratio: 0.95
+vehicle:
+  thrusters:
+    # 中点沿用 0.00001376312 N/(rps²)，端点为中点的 95% 和 105%。
+    thrust_const_range: [0.000013074964, 0.000014451276]
+seeds:
+  actuator: 13

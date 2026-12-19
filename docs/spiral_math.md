@@ -320,11 +320,11 @@ Each of the four variables has three active states: at the lower bound, free, or
 
 ## 13. Units and conversion from thrust to rotor speed
 
-Each rotor uses the $k_{f i}>0$ actually sampled after reset:
+Let $k_0$ be the midpoint of the configured interval, $r$ the common ratio and $\delta_i$ the independent fractional deviation of rotor $i$. Only the backend uses $k_{f i}=k_0 r(1+\delta_i)$. The speed command uses the fixed nominal calibration.
 
 $$
 f_i=k_{f i}n_i^2,\qquad
-n_{i,\mathrm{cmd}}=\sqrt{\frac{f_{i,\mathrm{cmd}}}{k_{f i}}}.
+n_{i,\mathrm{cmd}}=\sqrt{\frac{f_{i,\mathrm{cmd}}}{k_0}}.
 $$
 
 Here $n_i$ is in **rps (revolutions per second)**, not rpm and not the body angular velocity. The conversions are
@@ -341,14 +341,14 @@ $$
 
 A coefficient in rps² cannot be put directly into a formula in rad²/s²; that would give a scale error of $(2\pi)^2$. The rotor quantities $n_i,\omega_{r,i}$ and the attitude angular velocity $\Omega$ of the whole vehicle must also be kept apart.
 
-The operating lower and upper limits convert to
+The physical lower and upper limits convert to
 
 $$
 n_{i,\min}=\sqrt{\frac{f_{i,\min}}{k_{f i}}},\qquad
 n_{i,\max}=\sqrt{\frac{f_{i,\max}}{k_{f i}}}.
 $$
 
-The rotor-speed conversion first keeps the operating lower/upper limits of a native positive command, and a zero command stays zero. When different motors are sampled with different $k_f$, the same thrust needs different rotor speeds, so the coefficient actually sampled for each motor is used here instead of one "typical motor coefficient".
+The command-side bounds use the same formulas with $k_0$. For an equal thrust request each motor receives the same speed command. The plant applies the physical bounds independently. A zero command stops the rotor.
 
 ## 14. Direct rotor commands
 
@@ -362,7 +362,7 @@ $$
 \widetilde n_{i,\mathrm{cmd}}(t)=S((t-t_0)/T_d)\,n_{i,\mathrm{allocated}}(t).
 $$
 
-It is then processed with the real operating constraints:
+First apply nominal constraints using $k_0$, then apply the physical constraints using $k_{f i}$. Each limiting operation follows the same rule.
 
 $$
 n_{i,\mathrm{target}}=
@@ -373,7 +373,7 @@ n_{i,\mathrm{target}}=
 \end{cases}
 $$
 
-$S$ itself is smooth at the end points, but when there is a positive operating lower limit, the first positive target may land directly on $n_{\min}$; so **the limited rotor-speed target is not necessarily still strictly $C^4$**. Actual rotor speed follows the limited command immediately. The thrust and wrench that can actually be requested after the envelope are fed back to the controller's integral anti-windup logic, so that force not yet applied during startup is not counted as control already achieved.
+$S$ itself is smooth at the end points, but when there is a positive operating lower limit, the first positive target may land directly on $n_{\min}$; so **the limited rotor-speed target is not necessarily still strictly $C^4$**. The controller's anti-windup logic sees the nominal thrust and wrench after the launch envelope. The plant immediately applies the physically limited rotor speed.
 
 The backend applies each $f_{i,\mathrm{actual}}a_i$ and its reaction torque at the local thrust origin of that rotor body, and PhysX passes them to the whole vehicle through the fixed joints. The motor output always acts at the rotor application points; it is not applied as a resultant control force on the body root link. The root body only receives the separately configured external disturbances, converted correctly into torque about the center of mass.
 
@@ -386,7 +386,7 @@ $$
 
 are diagnostic values summed about the center of mass of the whole vehicle and **are not submitted to the root body again as a whole**. Doing so would apply the force already submitted through the four rotors a second time. The true net force also includes terms solved by the physics engine such as gravity, contact and native damping, and should be told apart from the net force/torque derived from motion in the log.
 
-The implementation behind this section is `isaac_drone/d_simulation/vehicle/parameters.py`, `isaac_drone/d_simulation/isaaclab/backend.py`, `isaac_drone/c_flight_control/l4_allocation/allocator.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
+The implementation behind this section is `isaac_drone/d_simulation/vehicle/parameters.py`, `isaac_drone/d_simulation/isaaclab/backend.py`, `isaac_drone/c_flight_control/l4_allocation/allocator.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. The simulation uses instantaneous motors.
 
 ## 16. Integrating the ninth-degree speed ramps
 

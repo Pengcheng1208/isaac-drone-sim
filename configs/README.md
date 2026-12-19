@@ -23,7 +23,7 @@
 ## 同一条螺旋轨迹，为什么有多份 helix.yaml？
 
 - [轨迹模块](02_modules/trajectories/helix.yaml)定义半径 1 m、5 圈、爬升 5 m 的参考轨迹，继承起飞和完成条件。[控制模块](02_modules/controllers/helix.yaml)提供这条轨迹的专用增益与限制。
-- [螺旋任务](03_tasks/helix.yaml)配置地面起转、起飞、螺旋和终点悬停。直接运行任务层会使用该任务的传感器误差和推力系数采样。
+- [螺旋任务](03_tasks/helix.yaml)配置地面起转、起飞、螺旋和终点悬停。直接运行任务层会使用任务的传感器误差。单桨随机偏差需通过实验开关启用。
 - [螺旋实验](04_experiments/helix.yaml)继承螺旋任务，选择位置 PID 和几何姿态控制，默认关闭不确定性，保留传感器采样与仿真真值反馈。
 
 任务回答“飞什么、怎么飞”，实验回答“选哪个任务、在什么条件下跑、比较什么”。任务文件也可以单独运行。现有 [batch.yaml](04_experiments/batch.yaml) 用悬停任务比较两组位置增益。
@@ -38,6 +38,14 @@
 
 ```bash
 python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --dry-run
+```
+
+## 电机推力对照实验
+
+[电机偏差示例](04_experiments/helix_motor.yaml)同时开启统一系数 0.95 和单桨独立偏差 ±5%。在同一个随机种子下，预检两项分别关闭、分别启用及同时启用的四组组合。
+
+```bash
+python batch.py --config configs/04_experiments/helix_motor.yaml --dry-run --grid 'uncertainty.model.thrust_coefficient=[false,true]' --grid 'uncertainty.actuator.thrust_coefficient=[false,true]'
 ```
 
 ## 风场对照实验

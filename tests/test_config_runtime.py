@@ -17,6 +17,7 @@ from isaac_drone.a_infrastructure.config import (
 )
 from isaac_drone.b_experiments.loop import MotionControlLoop
 from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
+from isaac_drone.d_simulation.vehicle.parameters import nominal_motor
 from isaac_drone.f_data.recording import RunRecorder
 
 
@@ -105,6 +106,9 @@ class FakeBackend:
 
     def read_state(self, time_s):
         return VehicleState(time_s, np.array([0.1, -0.2, 1.1]), np.array([1.0, 0, 0, 0]), np.zeros(3), np.zeros(3))
+
+    def nominal_motor_parameters(self):
+        return nominal_motor([1e-5] * 4, [0.1, 10.0])
 
     def motor_parameters(self):
         return {
@@ -278,7 +282,7 @@ def test_rotor_gyroscopic_torque_follows_signed_rotor_speeds():
     np.testing.assert_array_equal(loop.prepare_step()["gyroscopic_torque_b_nm"], np.zeros(3))
 
 
-def test_model_mismatch_scales_the_nominal_model_but_not_the_plant():
+def test_mass_inertia_and_reaction_mismatch_preserve_nominal_motor_calibration():
     cfg = load_config()
     cfg["model_mismatch"] = {
         "mass_ratio": 1.25,
@@ -293,13 +297,14 @@ def test_model_mismatch_scales_the_nominal_model_but_not_the_plant():
     nominal = loop.vehicle.mass_properties
     assert nominal.mass_kg == pytest.approx(truth.mass_kg / 1.25)
     np.testing.assert_allclose(np.diag(nominal.inertia_com_b), np.diag(truth.inertia_com_b) / [1.0, 1.1, 0.9])
-    np.testing.assert_allclose(loop.vehicle.thrust_max_n, 5.0)
+    np.testing.assert_allclose(loop.vehicle.thrust_max_n, 10.0)
     np.testing.assert_allclose(loop.allocator.matrix[5], backend.allocation_matrix_b[5] / 0.5)
     np.testing.assert_allclose(loop.allocator.matrix[:5], backend.allocation_matrix_b[:5])
     record = loop.prepare_step()
     applied_thrust = backend.applied[-1][0]
-    np.testing.assert_allclose(applied_thrust, 2.0 * record["motor_command_thrust_n"])
-    assert np.all(record["allocated_thrust_n"] <= 5.0)
+    # This scheduling double always applies the fixed nominal coefficient.
+    np.testing.assert_allclose(applied_thrust, record["motor_command_thrust_n"])
+    assert np.all(record["allocated_thrust_n"] <= 10.0)
     for bad in ({"mass_ratio": 0}, {"inertia_ratio": [1, -1, 1]}, {"thrust_coefficient_ratio": True}, {"extra": 1}):
         broken = load_config()
         broken["model_mismatch"].update(bad)

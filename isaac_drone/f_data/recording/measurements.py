@@ -67,6 +67,7 @@ def build_basic_record(
     desired_rotation_w=None,
     desired_angular_velocity_d=None,
     motor_command_rps=None,
+    motor_command_thrust_n=None,
     effects=None,
     mission_phase=None,
     trajectory_phase=None,
@@ -141,7 +142,12 @@ def build_basic_record(
     motor_speed = _optional_vector(backend_telemetry, "motor_speed_rps", 4)
     speed_command = None if motor_command_rps is None else finite_array(motor_command_rps, (4,), "motor_command_rps")
     speed_error = _difference(speed_command, motor_speed)
-    thrust_command = _optional_vector(backend_telemetry, "commanded_thrust_n", 4)
+    # Native thrust_target already includes the hidden actuator gain and clipping.
+    thrust_command = (
+        _optional_vector(backend_telemetry, "commanded_thrust_n", 4)
+        if motor_command_thrust_n is None
+        else finite_array(motor_command_thrust_n, (4,), "motor_command_thrust_n")
+    )
     thrust_applied = _optional_vector(backend_telemetry, "applied_thrust_n", 4)
 
     motor = _optional_vector(backend_telemetry, "motor_wrench_b", 6)
