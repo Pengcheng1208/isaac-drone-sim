@@ -1,16 +1,15 @@
 # 三维 helix 起飞任务：地面零转速起飞 → 原地垂直升高 → 恒定半径螺旋上升 → 终点悬停。
 trajectory:
   kind: helix
+  cruise_speed_m_s: 3.0                    # 沿三维螺旋线的参考巡航速度 [m/s]
+  max_tangential_acceleration_m_s2: 3.0   # 加速和减速的切向峰值 [m/s²]，起飞也使用此值
   takeoff_height_m: 1.0         # 先在原地垂直起飞，相对初始真实质心
-  takeoff_duration_s: null      # null = 最短时间；填数字 = 固定时长九次多项式
   radius_m: 1.0                 # 恒定半径 [m]
   turns: 5.0                    # 正数从 +Z 看逆时针；允许负数/非整数
   climb_height_m: 5.0           # 螺旋段增高 [m]；不是整个任务最终绝对 Z
-  helix_duration_s: null        # null = 最短时间：加速—匀速巡航—减速
   initial_phase_rad: -1.5707963267948966  # -π/2：切向机头与初始机头一致，起飞时不用转头
-  yaw_mode: tangent             # fixed 或 tangent；高速时 tangent 四桨推力均衡，能用满推力
+  yaw_mode: tangent             # fixed 或 tangent；tangent 沿水平切线转向
   yaw_offset_rad: 0.0
-  thrust_utilization: 0.85      # 名义每桨推力限制在推力范围的 15%~85%（转速最高约 92%），两端余量留给反馈
   rest_speed_tolerance_m_s: 0.001            # reset 时要求静止
   rest_angular_speed_tolerance_rad_s: 0.001
 

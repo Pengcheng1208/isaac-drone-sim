@@ -19,57 +19,67 @@ import numpy as np
 from isaac_drone.a_infrastructure.common.types import TrajectorySetpoint
 
 from .base import TRAJECTORIES, Segment, SegmentedTrajectory
+from .timing import CruiseTimeLaw
 
 
 @dataclass(frozen=True)
 class HelixParams:
-    """``trajectory: {kind: helix}``. Durations may be null: minimum time from the actual limits.
-
-    thrust_utilization in (0.5, 1] is required when any duration is null: the
-    planned nominal rotor thrust stays within that central fraction of each
-    rotor's thrust range, leaving the rest to feedback.
-    """
+    """Reference cruise speed along the 3D helix and peak absolute tangential acceleration."""
 
     takeoff_height_m: float
-    takeoff_duration_s: float | None
     radius_m: float
     turns: float
     climb_height_m: float
-    helix_duration_s: float | None
+    cruise_speed_m_s: float
+    max_tangential_acceleration_m_s2: float
     initial_phase_rad: float
     yaw_mode: Literal["fixed", "tangent"]
     yaw_offset_rad: float
     rest_speed_tolerance_m_s: float
     rest_angular_speed_tolerance_rad_s: float
-    thrust_utilization: float | None = None
 
     def __post_init__(self):
-        for name in ("takeoff_height_m", "radius_m", "climb_height_m", "takeoff_duration_s", "helix_duration_s"):
+        for name in (
+            "takeoff_height_m",
+            "radius_m",
+            "climb_height_m",
+            "cruise_speed_m_s",
+            "max_tangential_acceleration_m_s2",
+        ):
             value = getattr(self, name)
-            if value is not None and value <= 0:
+            if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be positive")
         for name in ("rest_speed_tolerance_m_s", "rest_angular_speed_tolerance_rad_s"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must be nonnegative")
         if self.turns == 0:
             raise ValueError("turns must be nonzero")
-        planned = self.takeoff_duration_s is None or self.helix_duration_s is None
-        if self.thrust_utilization is None:
-            if planned:
-                raise ValueError("null durations are planned for minimum time and require thrust_utilization")
-        elif not 0.5 < self.thrust_utilization <= 1.0:
-            raise ValueError("thrust_utilization must satisfy 0.5 < value <= 1")
         # Reject unrepresentable differentiation scales instead of emitting NaN/Inf in flight.
         angle = 2.0 * math.pi * self.turns
         scales = [angle, self.initial_phase_rad + angle, self.takeoff_height_m + self.climb_height_m]
         try:
-            for duration in (self.takeoff_duration_s, self.helix_duration_s):
-                if duration is not None:
-                    scales.extend((1.0 / duration) ** order for order in range(1, 5))
-        except OverflowError as error:
+            for law in self.time_laws():
+                scales.extend((law.duration_s, law.cruise_rate))
+                scales.extend(law.cruise_rate / law.accelerate_s**order for order in range(1, 4))
+        except (ZeroDivisionError, OverflowError) as error:
             raise ValueError("helix parameters produce nonfinite derivative scales") from error
         if not np.all(np.isfinite(scales)):
             raise ValueError("helix parameters produce nonfinite derivative scales")
+
+    @property
+    def length_m(self) -> float:
+        return math.hypot(self.radius_m * (2.0 * math.pi * self.turns), self.climb_height_m)
+
+    def time_laws(self) -> tuple[CruiseTimeLaw, CruiseTimeLaw]:
+        acceleration = self.max_tangential_acceleration_m_s2
+        return (
+            CruiseTimeLaw.vertical_takeoff(self.takeoff_height_m, acceleration),
+            CruiseTimeLaw.from_speed(self.length_m, self.cruise_speed_m_s, acceleration),
+        )
+
+    @property
+    def motion_duration_s(self) -> float:
+        return sum(law.duration_s for law in self.time_laws())
 
 
 class HelixTrajectory(SegmentedTrajectory):
@@ -77,7 +87,6 @@ class HelixTrajectory(SegmentedTrajectory):
 
     def __init__(self, params: HelixParams):
         super().__init__(
-            thrust_utilization=params.thrust_utilization,
             rest_speed_tolerance_m_s=params.rest_speed_tolerance_m_s,
             rest_angular_speed_tolerance_rad_s=params.rest_angular_speed_tolerance_rad_s,
         )
@@ -107,23 +116,22 @@ class HelixTrajectory(SegmentedTrajectory):
             raise ValueError("Helix positions or headings exceed finite numerical range")
         self._center_xy, self._takeoff_end = center, takeoff_end
         self._yaw_initial, self._yaw_helix = yaw_rad, yaw_helix
+        ascent, spiral = p.time_laws()
         takeoff = Segment(
             "takeoff",
             self._takeoff_setpoint,
             abs(p.takeoff_height_m),
             yaw_helix - yaw_rad,
-            p.takeoff_duration_s,
+            ascent,
             revolutions=0.0,
-            hermite_samples=33,
         )
         helix = Segment(
             "helix",
             self._helix_setpoint,
-            math.hypot(p.radius_m * self.turn_angle_rad, p.climb_height_m),
+            p.length_m,
             helix_yaw_change,
-            p.helix_duration_s,
+            spiral,
             revolutions=abs(p.turns),
-            hermite_samples=65,
         )
         return [takeoff, helix], endpoint, yaw_helix + helix_yaw_change
 

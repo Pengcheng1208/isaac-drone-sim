@@ -17,7 +17,6 @@ from isaac_drone.a_infrastructure.config import (
 )
 from isaac_drone.b_experiments.loop import MotionControlLoop
 from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
-from isaac_drone.c_flight_control.l1_trajectory.timing import HermiteTimeLaw
 from isaac_drone.f_data.recording import RunRecorder
 
 
@@ -166,7 +165,6 @@ def test_loop_pairing_is_explicit_and_kind_switch_replaces_parameters():
     assert cfg["trajectory"] == {"kind": "hold", "position_w_m": None, "yaw_rad": None}
     trajectory = TRAJECTORIES.build(helix, "trajectory")
     trajectory.reset(loop.backend.read_state(0))
-    trajectory.set_time_laws(takeoff=HermiteTimeLaw(1.0), helix=HermiteTimeLaw(5.0))
     np.testing.assert_allclose(
         trajectory.sample(trajectory.motion_duration_s).position_w, trajectory.endpoint_position_w
     )
@@ -222,9 +220,12 @@ def test_helix_starts_with_zero_motor_speed_and_retains_measured_ground_origin()
     assert np.all(second["motor_command_thrust_n"] < second["allocated_thrust_n"])
     assert len(backend.speed_commands) == 2
     loop.finish_step()
-    # The preset's null durations are planned for minimum time at reset.
-    plan = loop.feasibility["minimum_time_plan"]
-    assert plan["planned_phases"] == ["takeoff", "helix"]
+    plan = loop.feasibility["timing"]["phases"]["helix"]
+    assert plan["peak_speed_m_s"] == pytest.approx(cfg["trajectory"]["cruise_speed_m_s"])
+    assert plan["max_tangential_acceleration_m_s2"] == pytest.approx(
+        cfg["trajectory"]["max_tangential_acceleration_m_s2"]
+    )
+    assert "max |a_t|" in loop.plan_summary()
     assert loop.phase_schedule()[0] == (0.0, "spin_up")
     assert loop.phase_schedule()[1:] == loop.trajectory.phase_boundaries_s
     assert [name for _, name in loop.phase_schedule()] == ["spin_up", "takeoff", "helix", "hold"]

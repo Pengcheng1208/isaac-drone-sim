@@ -105,3 +105,14 @@ def test_legacy_batch_path_resolves_its_relative_base(flights, capsys):
     assert main(["sweep", "--config", str(legacy), "--dry-run"]) == 0
     assert "Validated 2 Isaac Lab runs" in capsys.readouterr().out
     assert not flights
+
+
+def test_speed_grid_uses_both_experiment_parameters(flights, capsys):
+    path = CONFIG_DIR / "04_experiments" / "helix_speed_sweep.yaml"
+    assert main(["sweep", "--config", str(path), "--dry-run"]) == 0
+    output = capsys.readouterr().out
+    assert "Validated 5 Isaac Lab runs" in output
+    assert output.count("trajectory.max_tangential_acceleration_m_s2=3.0") == 5
+    for speed in range(1, 6):
+        assert f"trajectory.cruise_speed_m_s={speed}.0" in output
+    assert not flights

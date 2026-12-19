@@ -21,9 +21,9 @@ The trajectory itself starts at $T_d$ (`reset(state, start_time_s=T_d)`). `phase
 
 The spin-up duration `vehicle.launch.spin_up_s` only shifts the reference in time: the trajectory starts when spin-up ends, the reference stays at the start point during spin-up, and the control loop applies the rotor-speed startup envelope. Contact-settling detection and an automatic takeoff permission gate are not implemented yet. The trajectory module does not operate the motors, advance physics time, or modify the state.
 
-## 2. Where the ninth-degree smooth progress function comes from
+## 2. Where the ninth-degree speed ramp comes from
 
-Each motion phase uses the normalized time $u=(t-t_{\mathrm{start}})/T$. The progress is 0 for $u\le0$ and 1 for $u\ge1$, and inside the interval it is
+Each speed ramp uses its own normalized time $u=(t-t_{\mathrm{start}})/T$. The ramp function is 0 for $u\le0$ and 1 for $u\ge1$, and inside the interval it is
 
 $$
 S(u)=126u^5-420u^6+540u^7-315u^8+70u^9.
@@ -63,13 +63,7 @@ S''''&=15120u(1-u)(1-2u)(1-7u+7u^2).
 \end{aligned}
 $$
 
-When converting to physical time, each derivative is divided by the matching power of the time scale:
-
-$$
-s_k(t)=\frac{1}{T^k}S^{(k)}(u),\quad k=1,2,3,4,\qquad s_0(t)=S(u).
-$$
-
-The code uses the factored form of the derivatives to keep the endpoint values at zero. For $u>1/2$ the position is evaluated with $S(u)=1-S(1-u)$, which reduces the numerical error from subtracting polynomial terms near the end point.
+The polynomial shapes the **speed** during each ramp. The normalized distance $s_0(t)=\sigma(t)$ is the integral of the speed divided by path length. In Sections 3–7, $s_k=d^k\sigma/dt^k$. Section 16 gives the piecewise formulas. The implementation uses $S(u)=1-S(1-u)$ near the end to reduce cancellation.
 
 ## 3. Vertical takeoff
 
@@ -161,33 +155,17 @@ These expressions include every chain-rule term from the trigonometric functions
 
 At the start and end of the helix, $\theta_1\ldots\theta_4$ and $s_1\ldots s_4$ are all zero, so the derivatives up to fourth order all vanish. Joined with the takeoff and the final hold, the whole position reference is $C^4$; the fifth derivative can jump at the joins, so the whole reference is not necessarily $C^5$ continuous.
 
-## 6. Why the first half accelerates and the second half decelerates
+## 6. Cruise speed and peak tangential acceleration
 
-The total path length of the helix phase is
-
-$$
-L=\sqrt{(R\Theta)^2+H^2}.
-$$
-
-Because the radial, tangential and vertical directions are mutually orthogonal, and $s_1\ge0$, the speed is
+Let $V$ be `cruise_speed_m_s` along the three-dimensional helix, $A$ be `max_tangential_acceleration_m_s2`, and $K=\max S'=315/128$. The geometric length is $L=\sqrt{(R\Theta)^2+H^2}$. Speed is $L\dot\sigma$, and the peak absolute tangential acceleration during a speed ramp of duration $T_r$ is $VK/T_r$. Since each ramp covers $VT_r/2$, we obtain
 
 $$
-\|v(t)\|=L s_1(t)=\frac{630L}{T_h}u^4(1-u)^4.
+T_r=KV/A,\qquad T_c=L/V-T_r,\qquad T_h=2T_r+T_c=L/V+T_r.
 $$
 
-The time derivative of the speed is
+If $L<KV^2/A$, the path is too short to reach the requested speed. The loader rejects that combination. Equality permits a single peak with zero cruise duration. During cruise the tangential acceleration vanishes while the normal acceleration remains $R(\Theta V/L)^2$. Total acceleration, thrust and tilt still require separate checks.
 
-$$
-\frac{d\|v\|}{dt}=\frac{2520L}{T_h^2}u^3(1-u)^3(1-2u).
-$$
-
-So the motion strictly accelerates for $0<u<1/2$ and strictly decelerates for $1/2<u<1$, and the peak is at the midpoint:
-
-$$
-v_{\max}=\frac{315L}{128T_h}.
-$$
-
-This result is about the **speed**. At the midpoint the tangential acceleration is zero, but the centripetal acceleration is still there, so the three-dimensional acceleration is not zero. A longer phase duration lowers the peak speed and lowers the reference derivatives of every order even more, but that alone does not guarantee that the motors are strong enough or that the tracking error is small enough.
+For the vertical ascent we use two equal ramps without a plateau. With height $h$, their common duration is $T_z=\sqrt{Kh/A}$ and their peak vertical speed is $h/T_z$. This gives $T_o=2T_z$. Changing the helix speed alone leaves takeoff unchanged.
 
 ## 7. Continuous yaw strategy
 
@@ -219,7 +197,7 @@ $$
 
 The end point holds the final accumulated yaw value, and the yaw rate and yaw acceleration are both zero. A zero-speed end point has no instantaneous tangent of motion, but the target heading defined by the left and right limits is continuous.
 
-The peak yaw rate of the trajectory must be checked against the feedforward limit of the controller: the peak in the tangent helix phase is $315|\Theta|/(128T_h)$, and the peak takeoff yaw rate is $315|\psi_h-\psi_0|/(128T_o)$. Simply shortening the time can make the controller limit the command, and then not all of the analytic feedforward is applied as written.
+The analytic peak yaw rates are $|\Theta|V/L$ on a tangent helix and $|\psi_h-\psi_0|/T_z$ during takeoff. A fixed-heading helix has zero yaw rate after takeoff. The feasibility check rejects peaks above the configured limit.
 
 ## 8. Relation to the low-level motion control
 
@@ -277,14 +255,14 @@ The bounded allocator distributes the wrench to the four rotors. PhysX advances 
 
 ## 9. Usage example and interface
 
-The example settings are: spin-up 2 s; takeoff in place by 1 m in 4 s; a helix phase with radius 1 m, 2 turns and an extra climb of 3 m in 24 s. The motion reference enters the permanent hold after 30 s, and the end point is 4 m above the initial actual center of mass. The helix path length is about 12.92 m and the peak speed is about 1.325 m/s; in tangent mode the peak helix yaw rate is about 1.289 rad/s. These values still need to be adjusted against the motor capability, the tilt limit and the validation results; they are not a finished calibration on the real vehicle.
+The preset uses a 2 s spin-up and a 1 m takeoff. The 1 m radius, five turns and 5 m climb give 31.811 m of helix. At 3 m/s and 3 m/s², takeoff takes 1.811 s, each helix ramp takes 2.461 s and cruise takes 8.143 s. Hold starts at 16.876 s. The automatic run budget adds the 10 s hold window and two 5 ms steps.
 
 ```python
 from isaac_drone.c_flight_control.l1_trajectory import build_trajectory
 
 trajectory = build_trajectory(config["trajectory"])   # {kind: helix, ...}
 trajectory.reset(actual_initial_state, start_time_s=spin_up_s)
-# A segment whose duration is null must first be planned by min_time.plan_minimum_time, otherwise sample raises an error
+schedule = trajectory.timing_report()
 reference = trajectory.sample(current_simulation_time_s)
 phase = trajectory.phase(current_simulation_time_s)
 endpoint = trajectory.endpoint_position_w
@@ -294,13 +272,13 @@ endpoint = trajectory.endpoint_position_w
 
 ## 10. Feasibility screening before takeoff
 
-`validate_trajectory_feasibility()` takes the trajectory already reset from the actual initial state, the true mass, the full inertia about the center of mass, the actual allocation matrix and the current per-rotor thrust limits, and rejects plans that clearly cannot be executed. It does not change the task parameters automatically, and the check does not assume ideal motors.
+`validate_trajectory_feasibility()` takes the trajectory already reset from the actual initial state, the nominal mass, the full inertia about the center of mass, the actual allocation matrix and the current per-rotor thrust limits, and rejects plans that clearly cannot be executed. It does not change the task parameters automatically, and the check does not assume ideal motors.
 
 The check has three parts:
 
 1. **Static hover condition.** The four thrust axes must be compatible with the body +Z convention of the current controller, and the collective thrust and the three attitude channels must be independent; within the actual per-rotor limits, it must be possible to allocate the force needed for hover with zero net torque. When the center of mass is offset, the hover thrusts of the rotors are not necessarily equal; a lower limit that is too high can also make hover infeasible.
-2. **Analytic peak yaw rate.** Using the known exact peak of $S'$, check whether the maximum rate of the takeoff yaw transition and of the tangent helix yaw exceeds the control configuration. This check uses the analytic peak, covers all continuous time in both phases, and does not depend on finite sampling.
-3. **Nominal dynamics check on a finite set of samples.** The takeoff phase uses 33 time points and the helix phase uses 65, each including its end points and midpoint; after merging the shared boundary and adding the start of the delay, a normal example has 98 distinct time points. If a phase uses the minimum-time law of Section 16, its acceleration and deceleration segments use 33 points each, and the helix cruise segment uses at least 16 points per turn (at least 33). The check is whether the reference acceleration, the required tilt and the nominal feedforward torque can be realized within the current thrust limits.
+2. **Analytic peak yaw rate.** Using the peak rates in Section 7, check whether the maximum rate of the takeoff yaw transition and of the tangent helix yaw exceeds the control configuration. This check uses the analytic peak, covers all continuous time in both phases, and does not depend on finite sampling.
+3. **Sampled nominal dynamics.** Each speed-law piece includes its endpoints and midpoint with at least 33 samples. The interval count also covers at least 16 intervals per revolution on average. The check evaluates acceleration, required tilt and the nominal thrust and torque against the vehicle limits.
 
 At each nominal check point the reference is assumed to be tracked exactly. This assumption is only used to compute the basic rigid-body force/torque that this reference needs:
 
@@ -425,11 +403,9 @@ are diagnostic values summed about the center of mass of the whole vehicle and *
 
 The implementation behind this section is `isaac_drone/d_simulation/vehicle/parameters.py`, `isaac_drone/d_simulation/isaaclab/backend.py`, `isaac_drone/c_flight_control/l4_allocation/allocator.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
 
-## 16. Minimum time: accelerate-cruise-decelerate time law and thrust envelope planning
+## 16. Integrating the ninth-degree speed ramps
 
-When `takeoff_duration_s` or `helix_duration_s` is `null`, the geometric path of that phase stays the same (a vertical line segment, or the helix of Section 4). Only the progress $\sigma(t)\in[0,1]$ is replaced by the time law below, and after reset `isaac_drone/c_flight_control/l1_trajectory/min_time.py` computes the shortest duration from the actual vehicle parameters. The goal of the planning is to finish this phase in the shortest time; thrust utilization is a constraint, not the goal.
-
-### 16.1 Time law
+Use $r=V/L$ and $T_a=T_d=T_r$ from Section 6. In this section $T_d$ denotes deceleration, separate from the launch delay in Section 1.
 
 Let the cruise progress rate be $r$ [1/s], the acceleration segment duration $T_a$ and the deceleration segment duration $T_d$. The rate transition still uses $S(u)$ from Section 2:
 
@@ -450,36 +426,4 @@ $$
 
 The derivatives are $\ddot\sigma=rS'(u)/T_a$, $\dddot\sigma=rS''(u)/T_a^2$ and $\sigma^{(4)}=rS'''(u)/T_a^3$ (with a minus sign in the deceleration segment). The first to fourth derivatives of $S$ are zero at the end points, so $\dot\sigma$ is $C^4$ and the position reference is $C^5$, and the joins with takeoff and hover still satisfy $C^4$. The geometric derivatives use the formulas of Section 5, with $s_k$ replaced by the derivatives of $\sigma$.
 
-### 16.2 Constraints
-
-For each sampled state, the total thrust and torque needed for ideal tracking are computed as in Section 10. With four rotors and four channels the allocation is the unique exact solution $f=A_{[z,M]}^{-1}(f_\Sigma,M)$. Let the thrust range of each rotor be $[\underline f_i,\overline f_i]$ and the utilization be $\eta$ (`thrust_utilization`). The requirement is:
-
-$$
-\underline f_i+(1-\eta)(\overline f_i-\underline f_i)\ \le\ f_i\ \le\ \overline f_i-(1-\eta)(\overline f_i-\underline f_i).
-$$
-
-A margin of $(1-\eta)$ is left at each end for position/attitude feedback. Since thrust $\propto n^2$, $\eta=0.85$ corresponds to a maximum rotor speed of about $\sqrt{0.85}\approx92\%$.
-
-The planner evaluates the nominal thrust band directly, without a motor time-constant allowance.
-
-### 16.3 Search
-
-1. **Steady cruise upper limit**: sample the state with $\dot\sigma\equiv r$ and all other derivatives zero along the whole path (at least 16 points per helix turn), and find the largest $r$ that satisfies the constraints by bisection. Vertical takeoff has no such upper limit.
-2. **Shortest transition segments**: for a given $r$, the acceleration segment depends only on $(r,T_a)$ and the deceleration segment only on $(r,T_d)$, so the shortest $T_a,T_d$ that satisfy the constraints are found separately by bisection (33 sample points each).
-3. **Total time**: $T(r)=T_a(r)+T_c(r)+T_d(r)$, and $T_c<0$ counts as infeasible. The minimum is found by golden-section search on $(0,\ r_{\max}]$.
-
-The result is only nominally feasible in the sampled sense, and the check of Section 10 still reviews it against the real thrust limits at the end. The planning does not consider disturbances or feedback error. These are covered by the margin left, and whether the margin is enough has to be judged from the actual simulation logs.
-
-### 16.4 Effect of heading
-
-Taking the ARL parameters (1.24 kg, radius 1 m) as an example:
-
-| Heading | Cruise speed | Nominal tilt | Nominal peak thrust of a single rotor |
-|---|---|---|---|
-| `fixed` | about 4.1 m/s | about 59° | 85% on the busiest rotor, only about 61% on average over the four rotors |
-| `tangent` | about 5.0 m/s | about 68° | about 83% (balanced over the four rotors) |
-
-With `fixed` heading the body circles while keeping its heading, so the thrust direction rotates periodically in the body frame and periodically varying roll, pitch and yaw torques are needed (about 0.3–0.4 N·m in this example; the yaw arm is only the reaction-torque ratio of 0.07 m, so yaw is especially costly). The four rotor thrusts differ by about 3 N, and one rotor reaches its upper limit before the total thrust is used up. With `tangent` heading the body rotates about the vertical axis at a constant angular rate, the body-frame angular velocity is constant in steady state, only a small gyroscopic torque remains, the four rotor thrusts are almost equal, and all the thrust can go to centripetal acceleration. The cost is a yaw rate of about 5 rad/s, so `max_yaw_rate_rad_s` has to be relaxed. `initial_phase_rad=-π/2` aligns the tangent with the initial heading, so the heading does not need to turn during takeoff.
-
-For the same thrust the centripetal acceleration limit $a_c$ is fixed and the linear speed is $v=\sqrt{a_cR}$, so a larger radius allows a higher linear speed.
-
+The implementation lives in `isaac_drone/c_flight_control/l1_trajectory/timing.py`. Heading and vehicle parameters can affect the feasibility result but never select a new speed. With tangent heading, the yaw rate is constant in the cruise interval. With fixed heading, the thrust direction rotates in the body frame and individual rotor loads can differ considerably. Compare the per-rotor margins for the chosen heading before running a speed sweep.

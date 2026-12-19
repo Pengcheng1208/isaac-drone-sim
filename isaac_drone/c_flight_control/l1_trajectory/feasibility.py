@@ -19,7 +19,6 @@ from isaac_drone.c_flight_control.controllers.base import FlightLimits
 from isaac_drone.c_flight_control.l4_allocation.allocator import BoundedAllocator
 
 from .base import SegmentedTrajectory
-from .timing import HermiteTimeLaw
 
 _RESIDUAL_RTOL = 1e-7
 _RESIDUAL_ATOL = 1e-9
@@ -51,13 +50,9 @@ def nominal_requirement(reference, mass: float, inertia: np.ndarray, gravity: np
 
 
 def _sample_count(segment, law, name: str, start: float, end: float) -> int:
-    """Hermite laws use the segment's fixed count; cruise pieces 16 per revolution; ramps 33."""
-    if isinstance(law, HermiteTimeLaw):
-        return segment.hermite_samples
-    if name == "cruise":
-        revolutions = segment.revolutions * law.cruise_rate * (end - start)
-        return max(33, math.ceil(16 * revolutions) + 1)
-    return 33
+    """Use an even interval count to include the exact middle of each ramp."""
+    fraction = law.cruise_rate * (end - start) * (1.0 if name == "cruise" else 0.5)
+    return max(33, 2 * math.ceil(8 * segment.revolutions * fraction) + 1)
 
 
 def validate_trajectory_feasibility(
@@ -71,11 +66,9 @@ def validate_trajectory_feasibility(
 ) -> dict:
     """Check hover, exact yaw-rate peaks, and sampled nominal feedforward.
 
-    The trajectory must already be reset (and any null-duration segment planned)
-    at its intended actual starting state. Every time-law piece is sampled
-    uniformly including its boundaries: a Hermite law at its segment's
-    ``hermite_samples``, each ramp of a cruise law at 33, and a cruise at no
-    fewer than 16 samples per revolution. All sample times are returned.
+    Reset at the intended starting state first. Sample each speed-law piece
+    including its boundaries and midpoint, with at least 33 points per piece
+    and at least 16 intervals per revolution on average.
     Reference acceleration, required tilt and instantaneous rotor thrust bounds
     are checked without silently clipping any trajectory value.
 
@@ -90,7 +83,7 @@ def validate_trajectory_feasibility(
     """
     if not isinstance(trajectory, SegmentedTrajectory):
         raise TypeError("Feasibility checks require a SegmentedTrajectory")
-    boundaries = trajectory.phase_boundaries_s  # Raises clearly if unreset or unplanned.
+    boundaries = trajectory.phase_boundaries_s  # Raises clearly if unreset.
     origin = trajectory.start_time_s
     gravity = finite_array(gravity_w, (3,), "gravity_w")
     matrix = finite_array(allocation_matrix_b, (6, 4), "allocation_matrix_b")
@@ -122,7 +115,7 @@ def validate_trajectory_feasibility(
         if peak > maximum_yaw_rate + 1e-12 * max(1.0, maximum_yaw_rate):
             raise ValueError(
                 f"Analytic {name} yaw-rate peak {peak:.9g} rad/s exceeds "
-                f"limits.max_yaw_rate_rad_s={maximum_yaw_rate:.9g}; lengthen the segment or "
+                f"limits.max_yaw_rate_rad_s={maximum_yaw_rate:.9g}; reduce the requested speed or acceleration, or "
                 "explicitly revise the limit"
             )
 

@@ -53,7 +53,7 @@ Wait until the terminal shows `Scene ready: connect the stream client, then pres
 
 **5. Connect WebRTC**: in the client, enter Server `<SERVER_PUBLIC_IP>`, Signal `49100`, Stream `47998`, and click Connect. You will then see the control page and the drone.
 
-**6. Start the run**: click the terminal where the command is running so that it has the input focus, then press **Enter**. The task lasts 20 s of simulation time and plays back in real time by default. If the physics and recording are slower than real time, playback slows down accordingly (measured at about 0.3× when streaming from uc1, about 70 s; see `playback` in the output). When the run ends, it prints `{"success": ...}`, the program exits, and the stream disconnects. To fly again, repeat step 4.
+**6. Start the run**: click the terminal where the command is running so that it has the input focus, then press **Enter**. The default helix lasts about 26.89 s of simulation time including the hover window and plays back in real time by default. If the physics and recording are slower than real time, playback slows down accordingly (see `playback` in the output). When the run ends, it prints `{"success": ...}`, the program exits, and the stream disconnects. To fly again, repeat step 4.
 
 To change the trajectory or the gains, just change `--config` or add `--set`, for example `--config configs/03_tasks/helix_moderate.yaml` or `--set simulation.seed=13`. For batch runs without display, use `--visualizer none` (`--wait-for-start` is not needed when not streaming).
 

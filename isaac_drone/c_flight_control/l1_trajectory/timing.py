@@ -4,7 +4,6 @@ A law returns ``[sigma, sigma', sigma'', sigma''', sigma'''']`` at a time
 relative to its phase start. Geometry (takeoff line, helix) is applied by the
 trajectory; the law only decides how fast the fixed path is traversed.
 
-* ``HermiteTimeLaw``: the ninth-degree C4 polynomial over a given duration.
 * ``CruiseTimeLaw``: accelerate / constant-rate cruise / decelerate. The rate
   ramps follow the same ninth-degree polynomial, so the rate is C4 and the
   position C5, and all four position derivatives vanish at both ends.
@@ -64,28 +63,8 @@ def _positive(value, name: str) -> float:
     return result
 
 
-class HermiteTimeLaw:
-    """sigma(t) = S(t/T): the fixed-duration ninth-degree rest-to-rest law."""
-
-    kind = "hermite"
-
-    def __init__(self, duration_s: float):
-        self.duration_s = _positive(duration_s, "phase duration")
-
-    @property
-    def peak_rate(self) -> float:
-        """Exact maximum of sigma' [1/s], reached at the midpoint."""
-        return 315.0 / (128.0 * self.duration_s)
-
-    @property
-    def segments(self) -> tuple[tuple[str, float, float], ...]:
-        return (("transition", 0.0, self.duration_s),)
-
-    def derivatives(self, time_s: float) -> np.ndarray:
-        return _progress_derivatives(time_s / self.duration_s, self.duration_s)
-
-    def describe(self) -> dict:
-        return {"kind": self.kind, "duration_s": self.duration_s, "peak_rate_per_s": self.peak_rate}
+# S'(u) = 630 u^4 (1-u)^4 has its sole maximum at u=1/2.
+PEAK_SLOPE = 315.0 / 128.0
 
 
 class CruiseTimeLaw:
@@ -105,17 +84,38 @@ class CruiseTimeLaw:
         self.decelerate_s = _positive(decelerate_s, "deceleration duration")
         cruise = 1.0 / self.cruise_rate - 0.5 * (self.accelerate_s + self.decelerate_s)
         # Rounding of a planned exact fit may leave a tiny negative cruise time.
-        if cruise < -1e-9 * (1.0 / self.cruise_rate):
+        if abs(cruise) <= 1e-12 / self.cruise_rate:
+            cruise = 0.0
+        if cruise < 0:
             raise ValueError("Ramps are too long to reach the cruise rate within total progress one")
-        self.cruise_s = max(0.0, cruise)
+        self.cruise_s = cruise
         self.duration_s = self.accelerate_s + self.cruise_s + self.decelerate_s
         if not math.isfinite(self.duration_s):
             raise ValueError("Cruise time law duration is not finite")
 
-    @staticmethod
-    def cruise_duration(cruise_rate: float, accelerate_s: float, decelerate_s: float) -> float:
-        """Cruise time implied by the three parameters; negative means unreachable."""
-        return 1.0 / cruise_rate - 0.5 * (accelerate_s + decelerate_s)
+    @classmethod
+    def from_speed(cls, length_m: float, cruise_speed_m_s: float, max_tangential_acceleration_m_s2: float):
+        """Symmetric ninth-degree speed ramps along a path parameterized by normalized arc length."""
+        length = _positive(length_m, "path length")
+        speed = _positive(cruise_speed_m_s, "cruise_speed_m_s")
+        acceleration = _positive(max_tangential_acceleration_m_s2, "max_tangential_acceleration_m_s2")
+        ramp = PEAK_SLOPE * speed / acceleration
+        # Integral of S is 1/2 over [0,1]. Together the ramps cover speed * ramp.
+        required = speed * ramp
+        if required > length and not math.isclose(required, length, rel_tol=1e-12):
+            raise ValueError(
+                f"Path too short for cruise_speed_m_s={speed:g} at max_tangential_acceleration_m_s2={acceleration:g}: "
+                f"need {required:.6g} m, have {length:.6g} m. Lower the requested speed or lengthen the path."
+            )
+        return cls(speed / length, ramp, ramp)
+
+    @classmethod
+    def vertical_takeoff(cls, height_m: float, max_tangential_acceleration_m_s2: float):
+        """Two equal ramps with no plateau. Takeoff stays identical across cruise-speed trials."""
+        height = _positive(height_m, "takeoff height")
+        acceleration = _positive(max_tangential_acceleration_m_s2, "max_tangential_acceleration_m_s2")
+        ramp = _positive(math.sqrt(PEAK_SLOPE * height / acceleration), "takeoff ramp")
+        return cls(1.0 / ramp, ramp, ramp)
 
     @property
     def peak_rate(self) -> float:
@@ -132,7 +132,7 @@ class CruiseTimeLaw:
 
     @staticmethod
     def accelerate(cruise_rate: float, accelerate_s: float, time_s: float) -> np.ndarray:
-        """Ramp from rest; depends only on (r, T_a), not on the rest of the law."""
+        """Ramp from rest at the configured cruise rate."""
         u = time_s / accelerate_s
         ramp = _progress_derivatives(u, accelerate_s)
         return np.r_[cruise_rate * accelerate_s * _progress_integral(min(u, 1.0)), cruise_rate * ramp[:4]]
@@ -173,3 +173,21 @@ class CruiseTimeLaw:
             "cruise_s": self.cruise_s,
             "decelerate_s": self.decelerate_s,
         }
+
+
+def timing_summary(feasibility_report: dict) -> str:
+    """One console line: phase durations, peak speeds and peak rotor utilization."""
+    timing = feasibility_report["timing"]
+    parts = [
+        f"{phase} {item['duration_s']:.2f} s (ramps {item['accelerate_s']:.2f}/{item['decelerate_s']:.2f} s, "
+        f"cruise {item['cruise_s']:.2f} s), peak {item['peak_speed_m_s']:.2f} m/s, "
+        f"max |a_t| {item['max_tangential_acceleration_m_s2']:.2f} m/s²"
+        for phase, item in timing["phases"].items()
+    ]
+    thrust = max(feasibility_report["sampled_max_thrust_fraction_of_max"])
+    speed = max(feasibility_report["sampled_max_motor_speed_fraction_of_max"])
+    return (
+        f"{'; '.join(parts)}; motion ends at {timing['phase_boundaries_s'][-1]:.2f} s; nominal peak rotor "
+        f"thrust {100 * thrust:.0f}% / speed {100 * speed:.0f}% of max, tilt "
+        f"{math.degrees(feasibility_report['sampled_max_required_tilt_rad']):.0f} deg"
+    )

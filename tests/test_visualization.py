@@ -13,11 +13,11 @@ def helix():
         {
             "kind": "helix",
             "takeoff_height_m": 1.0,
-            "takeoff_duration_s": 4.0,
+            "max_tangential_acceleration_m_s2": 3.0,
             "radius_m": 1.0,
             "turns": 2.0,
             "climb_height_m": 3.0,
-            "helix_duration_s": 24.0,
+            "cruise_speed_m_s": 3.0,
             "initial_phase_rad": 0.0,
             "yaw_mode": "fixed",
             "yaw_offset_rad": 0.0,

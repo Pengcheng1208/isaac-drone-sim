@@ -1,5 +1,9 @@
-# V6 螺旋上升，保留 Version5 轨迹、起飞流程和增益。
+# 继承 02_modules/trajectories/helix.yaml 的两个实验变量，可在本文件覆盖。
 extends:
   - ../03_tasks/helix.yaml
   - ../02_modules/uncertainty/switches.yaml
   - ../02_modules/controllers/cascaded.yaml
+
+# trajectory:
+#   cruise_speed_m_s: 3.0
+#   max_tangential_acceleration_m_s2: 3.0

@@ -1,12 +1,7 @@
-# 使用固定时长的螺旋轨迹。起转结束后开始有风，可与同一配置关闭 wind 后对照。
+# 与 helix.yaml 共用速度、加速度和自动时长，只改变风场。
 extends:
   - helix.yaml
   - ../02_modules/environment/wind_demo.yaml
-simulation:
-  duration_s: 40.0
-trajectory:
-  takeoff_duration_s: 4.0
-  helix_duration_s: 24.0
 uncertainty:
   enabled: true
   environment:

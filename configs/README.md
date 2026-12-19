@@ -15,13 +15,23 @@
 - [螺旋任务](03_tasks/helix.yaml)配置地面起转、起飞、螺旋和终点悬停。直接运行任务层会使用该任务的传感器误差和推力系数采样。
 - [螺旋实验](04_experiments/helix.yaml)继承螺旋任务，选择位置 PID 和几何姿态控制，默认关闭不确定性，保留传感器采样与仿真真值反馈。
 
-任务回答“飞什么、怎么飞”，实验回答“选哪个任务、在什么条件下跑、比较什么”。为了复现旧实验，任务文件也可以单独运行，并保留原来的工况。现有 [batch.yaml](04_experiments/batch.yaml) 用悬停任务比较两组位置增益。
+任务回答“飞什么、怎么飞”，实验回答“选哪个任务、在什么条件下跑、比较什么”。任务文件也可以单独运行。现有 [batch.yaml](04_experiments/batch.yaml) 用悬停任务比较两组位置增益。
 
 [五种位置环](04_experiments/cape_cascaded.yaml)和[三种整机控制](04_experiments/cape_full_state.yaml)是交给 `batch.py` 的两份批量配置。[控制方法和实验步骤](../docs/cape.md)说明了如何更换轨迹。
 
+## 速度对照实验
+
+[轨迹模块](02_modules/trajectories/helix.yaml)提供 `cruise_speed_m_s: 3.0` 与 `max_tangential_acceleration_m_s2: 3.0`。每次加载螺旋实验时都校验两项，可继承或在实验的 `trajectory` 下覆盖。起飞和螺旋段时长自动计算。纯悬停不需要这两个参数。
+
+[批量速度实验](04_experiments/helix_speed_sweep.yaml)默认固定切向峰值 3 m/s²，遍历 1 到 5 m/s。修改第二个列表即可把加速度也作为实验变量。
+
+```bash
+python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --dry-run
+```
+
 ## 风场对照实验
 
-[带风螺旋实验](04_experiments/helix_wind.yaml)采用固定时长和[示例气动参数](02_modules/environment/wind_demo.yaml)。传感器误差和模型失配仍然关闭。下列命令预检同一轨迹的两种环境条件。
+[带风螺旋实验](04_experiments/helix_wind.yaml)沿用相同的速度与切向加速度，采用[示例气动参数](02_modules/environment/wind_demo.yaml)。传感器误差和模型失配仍然关闭。下列命令预检同一轨迹的两种环境条件。
 
 ```bash
 python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid 'uncertainty.environment.wind=[false,true]'

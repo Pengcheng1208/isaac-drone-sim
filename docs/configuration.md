@@ -9,9 +9,9 @@ An experiment consists of one YAML file (which can inherit from one or more pare
 | File | Contents |
 |---|---|
 | `configs/03_tasks/arl_robot_1.yaml` | Base config: simulation, vehicle, thrusters, scene, logging, recording, default geometric controller, hover in place from an airborne initial state (hold) |
-| `configs/03_tasks/helix.yaml` | Inherits the base config: ground takeoff from zero rotor speed + minimum-time helix, completion criterion |
-| `configs/03_tasks/helix_moderate.yaml` | Inherits helix: a slower version with the same geometry and a fixed duration (peak about 3.3 m/s), which leaves margin for feedback |
-| `configs/04_experiments/helix_wind.yaml` | Fixed-duration helix with wind-driven body drag and explicitly uncalibrated example parameters |
+| `configs/03_tasks/helix.yaml` | Ground launch, prescribed-speed helix, automatic simulation duration and endpoint hover checks |
+| `configs/03_tasks/helix_moderate.yaml` | Same geometry and acceleration, cruise at 2 m/s |
+| `configs/04_experiments/helix_wind.yaml` | Same timing as the standard helix with uncalibrated wind and drag parameters |
 
 A child file inherits from a parent file with `extends: <relative path>` and only needs to write the differences:
 
@@ -30,7 +30,7 @@ python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_t
     --set controller.position_kp=[10,10,6] --set trajectory.turns=3 --set simulation.seed=1
 # Replace a whole section: switch to hold and turn off the completion criterion
 python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix.yaml \
-    --set 'trajectory={kind: hold}' --set completion=null
+    --set 'trajectory={kind: hold}' --set completion=null --duration 10
 ```
 
 The full config after overrides is written to `config.json` in the run directory. The command line itself is recorded in `provenance.argv` of `metadata.json`, together with the git commit and whether there were uncommitted changes.
@@ -122,7 +122,7 @@ The position-loop PID in `helix.yaml` (kp `[20, 20, 16]`, kd `[9, 9, 7]`, ki `[2
 
 ## 5. Trajectory
 
-A trajectory is made of several **geometric segments**. Each segment is traversed with a rest-to-rest time law, and at the end the vehicle hovers at the end point indefinitely (phase name `hold`). When the duration is a number, a ninth-degree polynomial (C4) is used; when it is `null`, the minimum time of an "accelerate-cruise-decelerate" profile is planned from the actual mass, inertia, allocation matrix and thrust limits (this requires `thrust_utilization`). All segments go through nominal feasibility screening before the flight (thrust, tilt, yaw rate, acceleration).
+Each geometric segment carries a rest-to-rest speed profile. Feasibility screening checks thrust, tilt, yaw rate and total acceleration before flight. A failed check leaves the experiment inputs unchanged and stops the run.
 
 ### `hold`
 
@@ -130,7 +130,9 @@ The parameters are `position_w_m` (`null` means the actual center of mass after 
 
 ### `helix`
 
-The phases are, in order, `takeoff` (vertical climb in place), `helix` (cylindrical helix climb with constant radius), and `hold`. The parameters are: `takeoff_height_m`, `takeoff_duration_s`, `radius_m`, `turns` (positive is counterclockwise seen from +Z; can be negative or fractional), `climb_height_m`, `helix_duration_s`, `initial_phase_rad`, `yaw_mode` (`fixed`/`tangent`), `yaw_offset_rad`, `thrust_utilization`, `rest_speed_tolerance_m_s`, `rest_angular_speed_tolerance_rad_s` (the vehicle must be at rest at reset). For the math, see [spiral_math.md](spiral_math.md).
+Set `trajectory.cruise_speed_m_s` along the 3D path and `trajectory.max_tangential_acceleration_m_s2` for the peak rate of speed change. Both must be positive and present after inheritance. The default is 3.0 for each. The ninth-degree ramp is symmetric. A short path raises an error if the requested cruise speed cannot be reached. See [spiral_math.md](spiral_math.md).
+
+Geometry uses `takeoff_height_m`, `radius_m`, signed `turns`, `climb_height_m` and `initial_phase_rad`. Heading uses `yaw_mode` and `yaw_offset_rad`. The rest tolerances constrain initial motion. Use `simulation.duration_s: null` for a helix to include spin-up, ascent, the entire helix, the configured maximum hold window and two physics steps for sampled transitions. A numeric run cap does not change the trajectory. Pure hold requires a numeric duration.
 
 ## 6. Adding a controller or trajectory
 
@@ -158,7 +160,7 @@ def build(params, *, vehicle, limits):
 
 It is also possible to skip registration and pass a controller instance directly to `MotionControlLoop(config, backend, controller=...)`.
 
-**Trajectory**: a new trajectory needs to inherit from `SegmentedTrajectory`, implement `_build(position_w, yaw_rad)`, and return `(segment list, end position, end yaw)`. Each `Segment` needs to provide `setpoint(progress)` (which maps the progress and its 1st–4th derivatives to position through snap and yaw), the path length, the yaw change, and the duration (`None` means minimum-time). It then gets minimum-time planning, feasibility screening, phase division, the completion criterion, trajectory overlay display, and per-phase metrics automatically. See `isaac_drone/c_flight_control/l1_trajectory/helix.py` for reference.
+To add a trajectory, inherit from `SegmentedTrajectory` and implement `_build(position_w, yaw_rad)`. Return the segment list, end position and end yaw. Each `Segment` supplies a setpoint function of normalized arc length and its first four derivatives, path length, yaw change and a `CruiseTimeLaw`. See `isaac_drone/c_flight_control/l1_trajectory/helix.py`.
 
 ## 7. Batch experiments
 
@@ -189,7 +191,7 @@ Before a sweep starts, the configs of all points are validated. If a single poin
 | `control:` (gains and limits mixed together) | `limits:` (`max_tilt_rad`, `max_yaw_rate_rad_s`, `max_acceleration_m_s2`) + `controller: {kind: geometric, gains}` |
 | `trajectory: {kind, hold: {...}, spiral: {...}, completion: {...}}` | `trajectory: {kind: hold/helix, parameters of that kind}` + top-level `completion:` |
 | `trajectory.spiral.start_delay_s` | `vehicle.launch.spin_up_s` |
-| `spiral_duration_s` | `helix_duration_s` |
+| `spiral_duration_s` | Replace with a cruise speed and peak tangential acceleration |
 | `initial_speed_tolerance_m_s`, `initial_angular_speed_tolerance_rad_s` | `rest_speed_tolerance_m_s`, `rest_angular_speed_tolerance_rad_s` |
 | `kind: spiral` alias | Removed; use `helix` |
 | `configs/arl_robot_1_helix.yaml` | `configs/03_tasks/helix.yaml` (`extends: arl_robot_1.yaml`) |

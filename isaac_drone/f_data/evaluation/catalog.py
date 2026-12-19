@@ -489,6 +489,12 @@ def run_card(run_dir) -> str:
         ("Video", _video_detail(run, config, end)),
     )
     lines = [f"# {run.name}", "", "| | |", "|---|---|", *(f"| {key} | {_cell(value)} |" for key, value in facts)]
+    path = config.get("trajectory") or {}
+    if trajectory == "helix" and "cruise_speed_m_s" in path and "max_tangential_acceleration_m_s2" in path:
+        lines += [
+            f"| Reference cruise speed | {_cell(path['cruise_speed_m_s'])} m/s |",
+            f"| Peak tangential acceleration | {_cell(path['max_tangential_acceleration_m_s2'])} m/s² |",
+        ]
     settings = _settings_rows(config)
     if settings:
         lines += ["", "## Physics settings", "", "| Setting | Value |", "|---|---|"]

@@ -1,0 +1,6 @@
+# 五档沿程速度。只比较速度时保持切向加速度不变。
+# 也可把第二行列表改成 [2.0, 2.5, 3.0]，生成速度 × 加速度的 15 组实验。
+base: helix.yaml
+variables:
+  trajectory.cruise_speed_m_s: [1.0, 2.0, 3.0, 4.0, 5.0]
+  trajectory.max_tangential_acceleration_m_s2: [3.0]

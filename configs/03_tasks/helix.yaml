@@ -1,12 +1,12 @@
 # 三维 helix 起飞任务：地面零转速起飞 → 原地垂直升高 → 恒定半径螺旋上升 → 终点悬停。
-# 继承 arl_robot_1.yaml，只写差异。时长填 null = 按推力包线规划最短时间。
+# 继承 arl_robot_1.yaml，只写差异。继承轨迹模块的巡航速度和最大切向加速度。
 extends:
   - arl_robot_1.yaml
   - ../02_modules/controllers/helix.yaml
   - ../02_modules/trajectories/helix.yaml
 
 simulation:
-  duration_s: 20.0              # 起转、起飞、螺旋和终点悬停
+  duration_s: null              # 自动覆盖起转、起飞、螺旋和终点悬停检查
 
 vehicle:
   initial_state:

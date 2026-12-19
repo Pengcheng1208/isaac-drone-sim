@@ -75,7 +75,7 @@ def test_helix_preset_requires_a_stopped_ground_start_and_a_complete_mission():
         bad["vehicle"][section][key] = value
         with pytest.raises(ValueError):
             validate_config(bad)
-    # Mission length is known only after (minimum-time) planning, so reset checks the duration.
+    # A manual run cap must still accommodate the endpoint dwell.
     cfg["simulation"]["duration_s"] = 12.0
     with pytest.raises(ValueError, match="dwell"):
         MotionControlLoop(cfg, SyntheticBackend(cfg)).reset()

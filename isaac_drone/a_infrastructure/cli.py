@@ -176,6 +176,19 @@ def _validate_report(config, asset_path) -> dict:
     from isaac_drone.f_data.recording.recorder import asset_hashes
 
     simulation = config["simulation"]
+    timing = {}
+    if config["trajectory"]["kind"] == "helix":
+        from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
+
+        _, params = TRAJECTORIES.parse(config["trajectory"], "trajectory")
+        takeoff, helix = params.time_laws()
+        timing = {
+            "cruise_speed_m_s": params.cruise_speed_m_s,
+            "max_tangential_acceleration_m_s2": params.max_tangential_acceleration_m_s2,
+            "takeoff_s": takeoff.duration_s,
+            "helix": helix.describe(),
+            "simulation_duration_s": simulation["duration_s"],
+        }
     return {
         "configuration": "valid",
         "asset_path": asset_path,
@@ -186,6 +199,7 @@ def _validate_report(config, asset_path) -> dict:
         "asset_layer_sha256": asset_hashes(asset_path),
         "runtime_geometry_check": "requires `inspect` in Isaac Lab",
         "trajectory": config["trajectory"]["kind"],
+        **({"reference_timing": timing} if timing else {}),
         "recording": config["recording"],
     }
 

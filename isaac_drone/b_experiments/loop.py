@@ -20,7 +20,6 @@ from isaac_drone.c_flight_control.controllers import FlightLimits, VehicleModel,
 from isaac_drone.c_flight_control.l1_trajectory import SegmentedTrajectory, build_trajectory
 from isaac_drone.c_flight_control.l1_trajectory.completion import CompletionMonitor
 from isaac_drone.c_flight_control.l1_trajectory.feasibility import validate_trajectory_feasibility
-from isaac_drone.c_flight_control.l1_trajectory.min_time import plan_minimum_time
 from isaac_drone.c_flight_control.l1_trajectory.timing import smooth_start
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult, BoundedAllocator
 from isaac_drone.d_simulation.environment import build_effects
@@ -145,7 +144,7 @@ class MotionControlLoop:
         anchor = self.state_provider if self.controller_uses_estimate and not launch["from_ground"] else self.backend
         initial = anchor.read_state(0.0)
         self.trajectory.reset(initial, start_time_s=initial.time_s + self.spin_up_s)
-        self._plan_and_check()
+        self._check_reference()
         # Only the planned reference may be previewed. No future plant/estimator state.
         if hasattr(self.controller, "bind_reference"):
             self.controller.bind_reference(self.reference)
@@ -157,8 +156,8 @@ class MotionControlLoop:
     def _segmented(self) -> bool:
         return isinstance(self.trajectory, SegmentedTrajectory)
 
-    def _plan_and_check(self):
-        """Plan null-duration segments for minimum time, then screen the nominal reference."""
+    def _check_reference(self):
+        """Check the prescribed reference without retiming it."""
         if not self._segmented:
             self.feasibility = None
             return
@@ -170,10 +169,7 @@ class MotionControlLoop:
             self.vehicle.thrust_min_n,
             self.vehicle.thrust_max_n,
         )
-        plan = None
-        if self.trajectory.planned_phases:
-            plan = plan_minimum_time(self.trajectory, *vehicle)
-        self.feasibility = {**validate_trajectory_feasibility(self.trajectory, *vehicle), "minimum_time_plan": plan}
+        self.feasibility = validate_trajectory_feasibility(self.trajectory, *vehicle)
         if self.mission is not None:
             end = self.trajectory.phase_boundaries_s[-1][0]
             required = end + self.mission.params.dwell_time_s + 2 * self.dt_s
@@ -195,7 +191,7 @@ class MotionControlLoop:
         """One console line describing the planned motion, or None for a pure hold."""
         if not self._segmented or not self.trajectory.segments:
             return None
-        from isaac_drone.c_flight_control.l1_trajectory.min_time import timing_summary
+        from isaac_drone.c_flight_control.l1_trajectory.timing import timing_summary
 
         return timing_summary(self.feasibility)
 

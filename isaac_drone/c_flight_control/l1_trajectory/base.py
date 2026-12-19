@@ -3,11 +3,8 @@
 A trajectory is a sequence of ``Segment`` s (e.g. a vertical takeoff line, a
 helix) starting from the vehicle's actual reset state, followed by an unlimited
 hold at the endpoint. Each segment is a fixed path parameterized by progress
-sigma in [0, 1]; a time law (``timing``) decides how fast it is traversed:
-
-* a configured duration uses the ninth-degree C4 ``HermiteTimeLaw``;
-* ``None`` leaves the segment to the minimum-time planner, which assigns an
-  accelerate/cruise/decelerate ``CruiseTimeLaw`` from the actual vehicle limits.
+sigma in [0, 1] proportional to arc length. The segment supplies its
+ninth-degree speed law independently of vehicle or controller limits.
 
 Because every law starts and ends at rest with four zero derivatives, the
 references are C4 across segment joints. Sampling is pure: repeated or
@@ -36,7 +33,7 @@ from isaac_drone.a_infrastructure.common.rotations import quaternion_to_matrix
 from isaac_drone.a_infrastructure.common.types import TrajectorySetpoint, VehicleState
 from isaac_drone.a_infrastructure.common.validation import finite_array, finite_scalar
 
-from .timing import CruiseTimeLaw, HermiteTimeLaw
+from .timing import PEAK_SLOPE, CruiseTimeLaw
 
 TRAJECTORIES = Registry("trajectory")
 HOLD_PHASE = "hold"
@@ -44,7 +41,7 @@ HOLD_PHASE = "hold"
 
 class Trajectory(Protocol):
     """What the control loop needs. ``SegmentedTrajectory`` adds planning, feasibility and path queries;
-    other implementations (e.g. an online generator) get neither minimum-time planning nor screening."""
+    other implementations (e.g. an online generator) do not receive segmented feasibility screening."""
 
     start_time_s: float
 
@@ -63,18 +60,15 @@ class Segment:
     to a full reference (position..snap, yaw and its rates). Yaw must be affine
     in sigma, changing by ``yaw_change_rad`` over the segment, so the yaw rate
     peaks where sigma' does. ``revolutions`` (|turns| of a periodic path, else
-    0) sets the sampling density of planning/feasibility checks: 16 samples per
-    revolution, never fewer than 33; ``hermite_samples`` is used for a
-    fixed-duration law.
+    0) sets the sampling density for feasibility checks.
     """
 
     name: str
     setpoint: Callable[[np.ndarray], TrajectorySetpoint]
     length_m: float
     yaw_change_rad: float
-    duration_s: float | None
+    law: CruiseTimeLaw
     revolutions: float = 0.0
-    hermite_samples: int = 33
 
 
 class SegmentedTrajectory:
@@ -90,16 +84,13 @@ class SegmentedTrajectory:
     def __init__(
         self,
         *,
-        thrust_utilization: float | None = None,
         rest_speed_tolerance_m_s: float | None = None,
         rest_angular_speed_tolerance_rad_s: float | None = None,
     ):
-        self.thrust_utilization = thrust_utilization
         self._rest_speed = rest_speed_tolerance_m_s
         self._rest_angular_speed = rest_angular_speed_tolerance_rad_s
         self._segments: list[Segment] | None = None
         self._laws: dict = {}
-        self._timed = False
 
     # -- subclass hook -------------------------------------------------------------------------
     def _build(self, position_w: np.ndarray, yaw_rad: float) -> tuple[list[Segment], np.ndarray, float]:
@@ -108,7 +99,7 @@ class SegmentedTrajectory:
 
     # -- reset and timing ----------------------------------------------------------------------
     def reset(self, initial_state: VehicleState, start_time_s: float | None = None) -> None:
-        self._segments, self._timed = None, False
+        self._segments = None
         position = finite_array(initial_state.position_w, (3,), "initial CoM position")
         velocity = finite_array(initial_state.linear_velocity_w, (3,), "initial CoM velocity")
         omega = finite_array(initial_state.angular_velocity_b, (3,), "initial angular velocity")
@@ -133,61 +124,25 @@ class SegmentedTrajectory:
             raise ValueError(f"Segment names must be unique and differ from {HOLD_PHASE!r}: {names}")
         self._origin, self._start_position, self._start_yaw = origin, position, yaw
         self._endpoint, self._end_yaw = np.asarray(endpoint, dtype=float), float(end_yaw)
-        self._segments = segments
-        self._laws = {
-            segment.name: None if segment.duration_s is None else HermiteTimeLaw(segment.duration_s)
-            for segment in segments
-        }
-        if not self.planned_phases:
-            self._finalize_timing()
-
-    def set_time_laws(self, **laws) -> None:
-        """Assign time laws to the planned (null-duration) segments after reset."""
-        self._require_geometry()
-        unknown = set(laws) - set(self.planned_phases)
-        if unknown:
-            raise ValueError(f"Only null-duration segments can be planned; got {sorted(unknown)}")
-        for name, law in laws.items():
-            if not isinstance(law, (HermiteTimeLaw, CruiseTimeLaw)):
-                raise TypeError(f"{name} time law must be a HermiteTimeLaw or CruiseTimeLaw")
-            self._laws[name] = law
-        self._timed = False
-        if all(law is not None for law in self._laws.values()):
-            self._finalize_timing()
-
-    def _finalize_timing(self) -> None:
+        self._laws = {segment.name: segment.law for segment in segments}
         starts = [self._origin]
-        for segment in self._segments:
+        for segment in segments:
             starts.append(starts[-1] + self._laws[segment.name].duration_s)
         boundaries = np.array(starts)
         if not np.all(np.isfinite(boundaries)) or np.any(np.diff(boundaries) <= 0):
             raise ValueError("Trajectory segments are not representable at the start time")
         self._boundaries = boundaries
-        self._timed = True
+        self._segments = segments
 
     def _require_geometry(self) -> None:
         if self._segments is None:
             raise RuntimeError("reset the trajectory before using it")
-
-    def _require_timing(self) -> None:
-        self._require_geometry()
-        if not self._timed:
-            raise RuntimeError(
-                f"Plan the null-duration segments {list(self.planned_phases)} "
-                "(minimum-time planner) after reset before sampling"
-            )
 
     # -- geometry/timing queries ---------------------------------------------------------------
     @property
     def segments(self) -> list[Segment]:
         self._require_geometry()
         return list(self._segments)
-
-    @property
-    def planned_phases(self) -> tuple[str, ...]:
-        """Segments whose null configured duration must be planned after reset."""
-        self._require_geometry()
-        return tuple(segment.name for segment in self._segments if segment.duration_s is None)
 
     @property
     def time_laws(self) -> dict:
@@ -211,19 +166,19 @@ class SegmentedTrajectory:
     @property
     def motion_duration_s(self) -> float:
         """Total duration of all segments (the endpoint hold is unlimited)."""
-        self._require_timing()
+        self._require_geometry()
         return float(sum(self._laws[segment.name].duration_s for segment in self._segments))
 
     @property
     def phase_boundaries_s(self) -> list[tuple[float, str]]:
         """(absolute start [s], phase) of every segment and of the endpoint hold."""
-        self._require_timing()
+        self._require_geometry()
         names = [segment.name for segment in self._segments] + [HOLD_PHASE]
         return [(float(start), name) for start, name in zip(self._boundaries, names)]
 
     def law_segments(self) -> list[tuple[str, str, float, float]]:
         """(phase, law segment, absolute start, absolute end) of every time-law piece."""
-        self._require_timing()
+        self._require_geometry()
         result = []
         for index, segment in enumerate(self._segments):
             start = self._boundaries[index]
@@ -235,13 +190,15 @@ class SegmentedTrajectory:
 
     def timing_report(self) -> dict:
         """Phase boundaries plus each segment's law and peak speed along its path."""
-        self._require_timing()
+        self._require_geometry()
         phases = {}
         for segment in self._segments:
             law = self._laws[segment.name]
             phases[segment.name] = {
                 **law.describe(),
-                "planned": segment.duration_s is None,
+                "max_tangential_acceleration_m_s2": (
+                    PEAK_SLOPE * segment.length_m * law.peak_rate / min(law.accelerate_s, law.decelerate_s)
+                ),
                 "path_length_m": segment.length_m,
                 "peak_speed_m_s": segment.length_m * law.peak_rate,
             }
@@ -249,14 +206,13 @@ class SegmentedTrajectory:
             "phase_boundaries_s": [start for start, _ in self.phase_boundaries_s],
             "phase_names": [name for _, name in self.phase_boundaries_s],
             "motion_duration_s": self.motion_duration_s,
-            "thrust_utilization": self.thrust_utilization,
             "phases": phases,
         }
 
     # -- sampling ------------------------------------------------------------------------------
     def _index(self, time_s: float) -> int:
         """Index of the active segment; len(segments) means the endpoint hold."""
-        self._require_timing()
+        self._require_geometry()
         time = finite_scalar(time_s, "trajectory time_s")
         if time < self._origin:
             raise ValueError("Trajectory sample time precedes its start time")
@@ -285,7 +241,7 @@ class SegmentedTrajectory:
 
     def path_points(self, step_s: float = 0.005) -> np.ndarray:
         """Reference CoM positions from the start through the endpoint, sampled every ``step_s``."""
-        self._require_timing()
+        self._require_geometry()
         count = max(2, int(np.ceil(self.motion_duration_s / step_s)) + 1)
         times = np.linspace(self._origin, self._boundaries[-1], count)
         return np.array([self.sample(float(time)).position_w for time in times])

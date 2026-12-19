@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from test_golden_regression import fly  # noqa: E402
 
-MISSIONS = {"helix": (4000, 10), "hold": (1000, 5)}  # physics steps, row stride
+MISSIONS = {"helix": (None, 10), "hold": (1000, 5)}  # physics steps (None uses automatic duration), row stride
 
 
 def main():

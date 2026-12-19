@@ -23,7 +23,7 @@ from isaac_drone.a_infrastructure.common.params import parse_params
 from isaac_drone.a_infrastructure.common.validation import ConfigurationError, finite_array
 from isaac_drone.b_experiments.uncertainty import apply_switches, validate_switches
 from isaac_drone.c_flight_control.controllers import CONTROLLERS, FlightLimits, normalize_controller
-from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES, CompletionParams
+from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES, CompletionParams, HelixParams
 from isaac_drone.e_sensing.estimation import DEFAULT_ESTIMATION, ESTIMATION_MODES, estimator_factory
 
 from .loader import CONFIG_DIR, apply_override, load_yaml_tree
@@ -212,6 +212,21 @@ def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
     config.setdefault("estimation", deepcopy(DEFAULT_ESTIMATION))
     if isinstance(config.get("logging"), dict) and config["logging"].get("run_name") is None:
         config["logging"]["run_name"] = run_name
+    # Resolve after every override, including each independent batch grid point.
+    sim = config.get("simulation")
+    if isinstance(sim, dict) and "duration_s" in sim and sim["duration_s"] is None:
+        _, params = TRAJECTORIES.parse(config.get("trajectory"), "trajectory")
+        if not isinstance(params, HelixParams):
+            raise ConfigurationError("simulation.duration_s: null requires a helix trajectory")
+        _number(sim.get("dt"), "simulation.dt", positive=True)
+        launch = config.get("vehicle")
+        launch = launch.get("launch") if isinstance(launch, dict) else None
+        spin = launch.get("spin_up_s") if isinstance(launch, dict) else None
+        _number(spin, "vehicle.launch.spin_up_s", nonnegative=True)
+        completion = config.get("completion")
+        hold = 0.0 if completion is None else parse_params(CompletionParams, completion, "completion").max_hold_time_s
+        # Allow for the sampled transition into hold and the final completion observation.
+        sim["duration_s"] = spin + params.motion_duration_s + hold + 2 * sim["dt"]
     # Validate raw values too, so a disabled switch cannot hide a bad experiment parameter.
     validate_config(config)
     if config["estimation"]["mode"] == "truth":

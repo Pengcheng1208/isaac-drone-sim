@@ -1,6 +1,6 @@
 limits:
-  max_tilt_rad: 1.3962634015954636      # 80°：最快 helix 名义倾角约 68°，其余留给反馈
-  max_yaw_rate_rad_s: 6.283185307179586  # tangent 机头巡航偏航速率约 5 rad/s
+  max_tilt_rad: 1.3962634015954636      # 80°：独立检查总加速度产生的倾角
+  max_yaw_rate_rad_s: 6.283185307179586  # tangent 模式的偏航角速度上限
 
 controller:
   # 2026-10-20 在 Isaac 里按无扰动 helix 调的位置环 PID（电机模型关、无失配；见 runs/ou_std_sweep_1020/pid_tuning）：

@@ -9,9 +9,43 @@ python -m isaac_drone validate --config configs/04_experiments/helix.yaml
 python main.py --config configs/04_experiments/helix.yaml --visualizer none
 ```
 
+## 速度和加速度
+
+在 `04_experiments/` 里新建实验 YAML，或直接继承默认值。两项在合并后的螺旋配置中都必填。纯悬停没有沿程速度。
+
+```yaml
+extends: helix.yaml
+trajectory:
+  cruise_speed_m_s: 3.0
+  max_tangential_acceleration_m_s2: 3.0
+```
+
+速度沿三维螺旋线测量，单位为 m/s。加速度限定速度大小的变化率，单位为 m/s²。即使处于匀速段，仍需向心加速度。起飞使用同一切向峰值和指定高度，改变螺旋速度不会改变起飞。起转仍由 `vehicle.launch.spin_up_s` 独立指定。
+
+[五档速度实验](../configs/04_experiments/helix_speed_sweep.yaml)将切向峰值固定为 3 m/s²，逐档设置 1 至 5 m/s。需要联合扫描时，在第二个列表填多个值。预检命令如下。
+
+```bash
+python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --dry-run
+```
+
+### 默认值的依据
+
+采用半径 1 m、5 圈、爬升 5 m 的螺旋，使用默认 PID、几何姿态环、真值反馈和无风 CPU 合成刚体。用最高测试速度 5 m/s 检查匀速窗口。表中误差仅统计螺旋段的位置误差，力矩取标称前馈采样的最大模长。
+
+| 切向峰值 (m/s²) | 匀速时间 (s) | 位置 RMS (cm) | 峰值力矩 (N·m) |
+|---:|---:|---:|---:|
+| 2.0 | 0.21 | 2.57 | 0.0418 |
+| 2.5 | 1.44 | 2.76 | 0.0418 |
+| 3.0 | 2.26 | 2.91 | 0.0418 |
+| 4.0 | 3.29 | 3.10 | 0.0558 |
+
+在这组候选值中，3 m/s² 能在 5 m/s 时保留超过两秒的匀速数据，同时比 4 m/s² 需要的峰值力矩小。5 m/s 时单桨标称峰值推力已接近上限的 91.4%，因此日常默认速度选 3 m/s，此时单桨标称峰值约为上限的 45.8%。这些数值只适用于本次合成模型对照，尚待 Isaac Lab 验证。
+
+运行前用 `validate` 查看 `reference_timing`。每次运行的 `config.json` 和 `README.md` 都记录两个参数，`metadata.json` 的 `trajectory_feasibility.timing.phases` 记录各段时长。更换速度会改变实验时长，对比跟踪误差时建议使用同一阶段的指标。
+
 ## 只改变一项
 
-[带风螺旋](../configs/04_experiments/helix_wind.yaml)固定起飞 4 s、螺旋 24 s。起转 2 s 结束后，世界 X 轴出现 OU 湍流。
+[带风螺旋](../configs/04_experiments/helix_wind.yaml)与无风实验共用参考轨迹。起转 2 s 结束后，世界 X 轴出现 OU 湍流。
 
 ```bash
 python -m isaac_drone validate --config configs/04_experiments/helix_wind.yaml
@@ -20,7 +54,7 @@ python main.py --config configs/04_experiments/helix_wind.yaml --visualizer none
 
 默认环境参数中的气动系数留空。[wind_demo.yaml](../configs/02_modules/environment/wind_demo.yaml) 显式给出未标定的演示值，可用于验证方向、单位和调用链。正式实验需要替换为辨识值。
 
-如需复用同一工况，可在 `configs/04_experiments/` 新建一个 YAML 文件。下面的例子只修改质量失配，仿真质量是控制器和规划器标称质量的 1.1 倍。
+如需复用同一工况，可在 `configs/04_experiments/` 新建一个 YAML 文件。下面的例子只修改质量失配，仿真质量是控制器标称质量的 1.1 倍。
 
 ```yaml
 extends: helix.yaml
@@ -32,7 +66,7 @@ model_mismatch:
   mass_ratio: 1.1
 ```
 
-质量失配沿用已有实现，保留实际机体，调整模型参数。最短时间规划也会读取模型参数。比较同一条参考轨迹时，应保持起始状态、几何和各段时长一致，并核对运行记录中的参考序列。
+质量失配保留实际机体，调整控制器和可行性检查使用的标称参数。保持相同的初始状态、轨迹几何、速度和最大切向加速度，参考轨迹的时序就保持一致。
 
 在相同轨迹和控制器下对照无环境载荷与带风载荷，可先预检两组实验。
 
@@ -69,10 +103,10 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 
 ## 复现实验
 
-原旋翼风、独立 OU 外力与力矩、指定外力、独立气动开关以及电机延迟选项已经移除。旧配置中的这些键会报错。原来的力标准差单位为 N，不能直接当作风速标准差（m/s）使用。复现旧实验请使用对应提交。去掉电机延迟余量后，自动规划的轨迹时长可能变化，跨版本对照应固定轨迹时长。
+原有的独立随机外力、旋翼风和电机延迟参数已移除。旧螺旋配置还需删除 `takeoff_duration_s`、`helix_duration_s`、`thrust_utilization`，继承或填写上面的两个参数，并将 `simulation.duration_s` 设为 `null` 以自动计算仿真时长。要复现旧实验，请使用对应提交。
 
 ## 时间规划与控制方式
 
-在 `trajectory` 中修改半径、圈数、爬升高度和时长即可复用轨迹。时长留为 `null` 时规划器按约束自动选取时长，螺旋段可包含匀速巡航。给定固定时长时，九次多项式让两端的一至四阶导数为零，避免在起止点引入速度、加速度、加加速度和四阶导数的突变。这里使用固定解析公式，不需要从飞行数据拟合参数。
+九次多项式用于速度过渡，两端的一至四阶导数为零。加减速各需 (315/128) × 巡航速度 ÷ 最大切向加速度。路径不足以达到设定速度时，配置检查会报出所需长度和可用长度。起飞前仍检查推力、倾角、总加速度及偏航角速度。详见[数学推导](spiral_math.md)。
 
 `controller.architecture: cascaded` 将位置控制、姿态参考和姿态控制分别实现。使用 `architecture: full_state` 和 `algorithm` 选择整机控制。通过 YAML 继承旧控制器时，同时将 `kind` 写成新注册名，以便整体替换旧增益。批量对照可用整个 `controller` 映射作为变量。[CAPE 实验](cape.md)给出五个分环组合、三个整机组合及其验证范围。

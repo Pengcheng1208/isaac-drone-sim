@@ -50,6 +50,8 @@ def test_every_run_writes_a_card_with_command_settings_and_metrics(tmp_path):
     assert card.startswith(f"# {run.name}\n") and card == run_card(run)
     assert "| Config | helix |" in card and "| Backend | synthetic |" in card
     assert "| Controller / trajectory | geometric / helix |" in card
+    assert "| Reference cruise speed | 3.0 m/s |" in card
+    assert "| Peak tangential acceleration | 3.0 m/s² |" in card
     assert "| Video | - |" in card
     assert "| Wind (world frame) | off |" in card and "OU random force" not in card
     mismatch = "mass ×1, inertia ×1, thrust coeff ×1, reaction torque ×1"

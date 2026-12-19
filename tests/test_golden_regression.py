@@ -1,9 +1,9 @@
 """Closed-loop numerical regression against recorded synthetic-plant traces.
 
 tests/data/golden_synthetic.npz holds the synthetic CPU plant flying the
-minimum-time helix config for 20 s and the hold config (airborne start at
-200 rps) for 5 s. Regenerated with scripts/make_golden.py after removing
-the motor response allowance in minimum-time planning. Wind, rotor
+speed-controlled helix through its automatic simulation duration and
+the hold config (airborne start at 200 rps) for 5 s. Regenerated with
+scripts/make_golden.py for prescribed ninth-degree speed ramps. Wind, rotor
 gyroscopic torque and model mismatch are disabled. Rows are subsampled every
 ``<name>_stride`` physics steps (row k = state after step stride*(k+1)).
 Refactors must reproduce
@@ -19,6 +19,7 @@ from support.synthetic import SyntheticBackend
 
 from isaac_drone.a_infrastructure.config import load_config
 from isaac_drone.b_experiments.loop import MotionControlLoop
+from isaac_drone.b_experiments.runner import physics_step_count
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = np.load(Path(__file__).parent / "data" / "golden_synthetic.npz")
@@ -32,8 +33,10 @@ NEUTRAL = [
 ]
 
 
-def fly(name, steps, stride=None, overrides=()):
+def fly(name, steps=None, stride=None, overrides=()):
     config = load_config(CONFIGS[name], overrides=[*NEUTRAL, *overrides])
+    if steps is None:
+        steps = physics_step_count(config["simulation"]["duration_s"], config["simulation"]["dt"])
     plant = SyntheticBackend(config)
     loop = MotionControlLoop(config, plant)
     loop.reset()
@@ -77,8 +80,9 @@ def test_hold_from_airborne_start():
 
 
 @pytest.mark.slow
-def test_full_minimum_time_helix_mission():
-    rows, errors, record = fly("helix", 4000)
+def test_full_prescribed_speed_helix_mission():
+    rows, errors, record = fly("helix")
+    assert rows["pos"].shape == GOLDEN["helix_pos"].shape
     assert_matches_golden("helix", rows)
     assert errors.max() == pytest.approx(float(GOLDEN["helix_max_error"]), rel=1e-9)
     assert np.sqrt(np.mean(errors**2)) == pytest.approx(float(GOLDEN["helix_rms_error"]), rel=1e-9)
