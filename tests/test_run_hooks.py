@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_path_overlay_setpoint_holds_start_pose_during_spin_up():
-    config = load_config(ROOT / "configs/helix.yaml")
+    config = load_config(ROOT / "configs/03_tasks/helix.yaml")
     backend = SyntheticBackend(config)
     loop = MotionControlLoop(config, backend)
     loop.reset()

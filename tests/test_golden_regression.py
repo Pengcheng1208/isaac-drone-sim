@@ -23,7 +23,7 @@ from isaac_drone.experiments import MotionControlLoop
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = np.load(Path(__file__).parent / "data" / "golden_synthetic.npz")
-CONFIGS = {"helix": ROOT / "configs/helix.yaml", "hold": ROOT / "configs/arl_robot_1.yaml"}
+CONFIGS = {"helix": ROOT / "configs/03_tasks/helix.yaml", "hold": ROOT / "configs/03_tasks/arl_robot_1.yaml"}
 TOLERANCE = {"rtol": 1e-9, "atol": 1e-9}
 NEUTRAL = [
     "vehicle.rotor_inertia_kg_m2=null",

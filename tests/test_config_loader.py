@@ -73,3 +73,28 @@ def test_overrides_parse_yaml_values_and_validate_the_result():
     for bad in ("controller.position_kp", "nosuch.section=1", "=3", "controller..kp=1"):
         with pytest.raises(ConfigurationError):
             apply_override({"controller": {}}, bad)
+
+
+def test_legacy_paths_preserve_task_and_experiment_behavior(tmp_path):
+    from isaac_drone.config import CONFIG_DIR, EXPERIMENT_CONFIG
+
+    old_task = CONFIG_DIR / "helix.yaml"
+    old_experiment = CONFIG_DIR / "experiments/helix.yaml"
+    assert load_config(old_task) == load_config(HELIX_CONFIG)
+    assert load_config(old_experiment) == load_config(EXPERIMENT_CONFIG.with_name("helix.yaml"))
+    assert load_config(old_task)["effects"]["ou_wrench"]["enabled"]
+    assert not load_config(old_experiment)["effects"]["ou_wrench"]["enabled"]
+    custom = tmp_path / "custom.yaml"
+    custom.write_text(f"extends: {old_experiment}\nsimulation:\n  seed: 55\n")
+    assert load_config(custom)["simulation"]["seed"] == 55
+    with pytest.raises(ConfigurationError):
+        load_yaml_tree(tmp_path / "configs/helix.yaml")
+
+
+def test_all_layered_profiles_resolve_without_legacy_aliases(monkeypatch):
+    from isaac_drone.config import CONFIG_DIR, loader
+
+    monkeypatch.setattr(loader, "_LEGACY_PATHS", {})
+    for profile in CONFIG_DIR.glob("0[34]_*/*.yaml"):
+        if profile.name != "batch.yaml":
+            load_config(profile)

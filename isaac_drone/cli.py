@@ -136,7 +136,9 @@ def build_parser():
     )
     runs.add_argument("--runs-dir", type=Path, help="Where the runs are (default: runs/)")
     runs.add_argument("--video", action="store_true", help="Only runs that recorded video")
-    runs.add_argument("--config", dest="config_name", help="Only runs of this config, e.g. helix or configs/helix.yaml")
+    runs.add_argument(
+        "--config", dest="config_name", help="Only runs of this config, e.g. helix or configs/03_tasks/helix.yaml"
+    )
     runs.add_argument("--last", type=int, metavar="N", help="Only the N most recent runs")
     runs.add_argument("--write-cards", action="store_true", help="Also (re)write README.md in every listed run")
 

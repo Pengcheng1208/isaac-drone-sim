@@ -19,6 +19,39 @@ import yaml
 
 from isaac_drone.common.validation import ConfigurationError
 
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
+
+# Recognize only the original in-repository paths. User files always take priority.
+_LEGACY_PATHS = {
+    "arl_robot_1.yaml": "03_tasks/arl_robot_1.yaml",
+    "controllers/cascaded.yaml": "02_modules/controllers/cascaded.yaml",
+    "controllers/geometric.yaml": "01_base/controllers/geometric.yaml",
+    "controllers/helix.yaml": "02_modules/controllers/helix.yaml",
+    "drone/arl_robot_1.yaml": "01_base/drone/arl_robot_1.yaml",
+    "environment/effects.yaml": "02_modules/environment/effects.yaml",
+    "experiments/batch.yaml": "04_experiments/batch.yaml",
+    "experiments/default.yaml": "04_experiments/default.yaml",
+    "experiments/helix.yaml": "04_experiments/helix.yaml",
+    "helix.yaml": "03_tasks/helix.yaml",
+    "helix_moderate.yaml": "03_tasks/helix_moderate.yaml",
+    "helix_rotor_wind.yaml": "03_tasks/helix_rotor_wind.yaml",
+    "sensors/pixhawk.yaml": "02_modules/sensors/pixhawk.yaml",
+    "simulation.yaml": "01_base/simulation.yaml",
+    "trajectories/helix.yaml": "02_modules/trajectories/helix.yaml",
+    "trajectories/hold.yaml": "02_modules/trajectories/hold.yaml",
+    "uncertainty/switches.yaml": "02_modules/uncertainty/switches.yaml",
+}
+
+
+def resolve_config_path(path: str | Path) -> Path:
+    """Resolve old CLI, batch and extends paths without redirecting external profiles."""
+    path = Path(path).expanduser().resolve()
+    if path.is_relative_to(CONFIG_DIR) and not path.exists():
+        target = _LEGACY_PATHS.get(path.relative_to(CONFIG_DIR).as_posix())
+        if target:
+            return CONFIG_DIR / target
+    return path
+
 
 class _UniqueLoader(yaml.SafeLoader):
     pass
@@ -60,7 +93,7 @@ def merge(base, child):
 
 def load_yaml_tree(path, _chain=()) -> dict:
     """Load one file and its ``extends`` ancestors into a single mapping."""
-    path = Path(path).expanduser().resolve()
+    path = resolve_config_path(path)
     if path in _chain:
         raise ConfigurationError(f"Circular extends: {' -> '.join(str(item) for item in (*_chain, path))}")
     try:

@@ -2,8 +2,8 @@
 # 继承 arl_robot_1.yaml，只写差异。时长填 null = 按实际推力包线规划最短时间（按电机时间常数留余量，与是否启用电机模型无关，轨迹不变）。
 extends:
   - arl_robot_1.yaml
-  - controllers/helix.yaml
-  - trajectories/helix.yaml
+  - ../02_modules/controllers/helix.yaml
+  - ../02_modules/trajectories/helix.yaml
 
 simulation:
   duration_s: 20.0              # 规划后运动约 11 s（起转 2 s + 起飞 + 螺旋），其余时间在终点悬停

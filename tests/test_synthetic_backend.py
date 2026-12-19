@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def make_plant(*overrides):
-    config = load_config(ROOT / "configs/helix.yaml", overrides=overrides)
+    config = load_config(ROOT / "configs/03_tasks/helix.yaml", overrides=overrides)
     plant = SyntheticBackend(config)
     launch = config["vehicle"]["launch"]
     plant.reset(plant.ground_start_position(launch["ground_z_m"], launch["clearance_m"]))

@@ -1,7 +1,7 @@
 """Run directory names: start time, experiment name, backend, and a video marker.
 
 ``1014-2007_helix_isaac_video`` = started 10-14 20:07 on the run clock, from
-``configs/helix.yaml`` (``logging.run_name``), Isaac Lab backend, video
+``configs/03_tasks/helix.yaml`` (``logging.run_name``), Isaac Lab backend, video
 recorded. The run clock is one fixed time zone wherever the run happens (the
 GPU server's own clock is UTC+8); the exact UTC start time is kept in
 ``metadata.json`` under ``provenance.started_utc``. Physics settings are not

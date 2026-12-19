@@ -1,0 +1,5 @@
+# V6 悬停基准。默认关闭不确定性，保留传感器采样。
+extends:
+  - ../03_tasks/arl_robot_1.yaml
+  - ../02_modules/uncertainty/switches.yaml
+  - ../02_modules/controllers/cascaded.yaml

@@ -26,7 +26,7 @@ UPDRAFT_AT_HALF_SECOND = (
 
 
 def fly(*overrides, steps=200):
-    config = load_config(ROOT / "configs/arl_robot_1.yaml", overrides=[*BASE, *overrides])
+    config = load_config(ROOT / "configs/03_tasks/arl_robot_1.yaml", overrides=[*BASE, *overrides])
     plant = SyntheticBackend(config)
     loop = MotionControlLoop(config, plant)
     loop.reset()
@@ -71,7 +71,7 @@ def test_a_sudden_updraft_speeds_every_rotor_by_the_axial_gain_and_lifts_the_veh
 
 
 def test_example_config_validates_and_describes_itself():
-    line = settings_line(load_config(ROOT / "configs/helix_rotor_wind.yaml"))
+    line = settings_line(load_config(ROOT / "configs/03_tasks/helix_rotor_wind.yaml"))
     assert "wind 0 m/s + OU along (1,0,0) 1 m/s τ 1 s from 2 s" in line
     assert "rotor wind: axial 0.05/(m/s) → rotor speed, in-plane drag 0.5 N/(m/s)" in line
     assert "OU force" not in line
@@ -80,7 +80,7 @@ def test_example_config_validates_and_describes_itself():
 def test_disturbance_figures_follow_the_configured_models(tmp_path):
     pytest.importorskip("matplotlib")
     windy = load_config(
-        ROOT / "configs/arl_robot_1.yaml",
+        ROOT / "configs/03_tasks/arl_robot_1.yaml",
         overrides=[*BASE, *ROTOR_WIND, "effects.wind.velocity_w_m_s=[1, 0, 0.5]", "simulation.duration_s=0.05"],
     )
     run = run_simulation(windy, figures=True, log=lambda *_: None, log_root=tmp_path / "wind").run_dir
@@ -88,7 +88,7 @@ def test_disturbance_figures_follow_the_configured_models(tmp_path):
     assert {"wind.png", "rotor_wind.png", "wind_drag.png"} <= names
     assert not names & {"ou_force.png", "ou_torque.png"}
     default = load_config(
-        ROOT / "configs/arl_robot_1.yaml", overrides=["completion=null", "simulation.duration_s=0.05"]
+        ROOT / "configs/03_tasks/arl_robot_1.yaml", overrides=["completion=null", "simulation.duration_s=0.05"]
     )
     run = run_simulation(default, figures=True, log=lambda *_: None, log_root=tmp_path / "ou").run_dir
     names = {path.name for path in (run / "plots").glob("*.png")}

@@ -1,0 +1,5 @@
+# V6 螺旋上升，保留 Version5 轨迹、起飞流程和增益。
+extends:
+  - ../03_tasks/helix.yaml
+  - ../02_modules/uncertainty/switches.yaml
+  - ../02_modules/controllers/cascaded.yaml

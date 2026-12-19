@@ -5,7 +5,7 @@ This project is based on the local ARL USD and the current `IsaacLab/` source co
 ## 1. Data flow and directories
 
 ```text
-configs/*.yaml (inherited with extends + overridden with --set)
+configs/04_experiments/*.yaml (inherited with extends + overridden with --set)
         │
         ├── simulation/isaaclab: USD and PhysX mass, center of mass, inertia and geometry
         │
@@ -78,7 +78,7 @@ OpenUSD's `diagonalInertia` is the inertia in principal-axis coordinates, and `p
 
 ## 4. What can be configured
 
-The base config is `configs/arl_robot_1.yaml`. Each experiment can use a file that inherits it with `extends` and is passed with `--config`, or a one-off override with `--set` (see [configuration.md](configuration.md)). Unrecognized fields, duplicate YAML keys, NaN/Inf, wrong unit shapes and negative time constants all raise an error.
+The base config is `configs/03_tasks/arl_robot_1.yaml`. Each experiment can use a file that inherits it with `extends` and is passed with `--config`, or a one-off override with `--set` (see [configuration.md](configuration.md)). Unrecognized fields, duplicate YAML keys, NaN/Inf, wrong unit shapes and negative time constants all raise an error.
 
 - `simulation`: physics step size, control decimation, render decimation, gravity, device, random seed, duration.
 - `recording`: off by default. The default frame rate is 60, each camera view is 1280×720, and the camera views can be any non-empty list without duplicates chosen from `overview/follow/top`. When an old config omits the whole section, the default values are filled in. When recording is enabled, the frame rate must not exceed the physics rate and the image dimensions must be positive even numbers. The CLI can override the switch, frame rate, size and camera views for a single run.
@@ -222,9 +222,9 @@ By default the run results are written to `runs/<MMDD-HHMM>_<experiment>_<backen
 The three-dimensional helix task is run with the following commands:
 
 ```bash
-python -m isaac_drone validate --config configs/helix.yaml
+python -m isaac_drone validate --config configs/03_tasks/helix.yaml
 # then run it in the full simulation Python environment (add --visualizer none to run without a display)
-python -m isaac_drone run --backend isaaclab --config configs/helix.yaml
+python -m isaac_drone run --backend isaaclab --config configs/03_tasks/helix.yaml
 ```
 
 The start point is the real center of mass after reset. During the spin-up phase set by `vehicle.launch.spin_up_s`, the reference stays at the start point and the motor commands are scaled up by a smooth envelope. After that the reference goes through vertical takeoff in place, a constant-radius helix climb and a smooth deceleration, and finally holds at the end point indefinitely. The reference trajectory is C4 continuous and provides analytic fourth-order derivatives. The derivation and the constraints are explained in [spiral_math.md](spiral_math.md).
@@ -233,6 +233,6 @@ Before running, the code checks hover feasibility under the actual thrust limits
 
 ## 9. Scope of verification
 
-The Version6 migration was checked against Version5 (`3e79fdb`) in separate headless Isaac Sim runs. Both used `configs/helix.yaml` with `effects.ou_wrench.enabled=false`. All previous telemetry values matched across 4,000 physics steps and the final event. The CSV files were byte-identical. Metrics matched apart from the run name. This check covers one specific task and environment.
+The Version6 migration was checked against Version5 (`3e79fdb`) in separate headless Isaac Sim runs. Both used `configs/helix.yaml` (now `configs/03_tasks/helix.yaml`) with `effects.ou_wrench.enabled=false`. All previous telemetry values matched across 4,000 physics steps and the final event. The CSV files were byte-identical. Metrics matched apart from the run name. This check covers one specific task and environment.
 
 The numerical fixture in `tests/support/` is used only for offline regression tests. Actual flight experiments run on Isaac Sim.

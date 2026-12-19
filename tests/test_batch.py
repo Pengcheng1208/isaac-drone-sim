@@ -12,7 +12,7 @@ from isaac_drone.experiments import batch
 
 
 def run_cli(*argv):
-    return main(["sweep", "--config", str(CONFIG_DIR / "experiments" / "batch.yaml"), *argv])
+    return main(["sweep", "--config", str(CONFIG_DIR / "04_experiments" / "batch.yaml"), *argv])
 
 
 @pytest.fixture
@@ -98,3 +98,10 @@ def test_batch_flight_failure_is_reported_and_remaining_points_run(tmp_path, fli
     monkeypatch.setattr(batch.subprocess, "run", launch)
     assert run_cli(*args, "--resume") == 0
     assert len(flights) == 2 and "simulation.seed=1" in flights[-1]
+
+
+def test_legacy_batch_path_resolves_its_relative_base(flights, capsys):
+    legacy = CONFIG_DIR / "experiments" / "batch.yaml"
+    assert main(["sweep", "--config", str(legacy), "--dry-run"]) == 0
+    assert "Validated 2 Isaac Lab runs" in capsys.readouterr().out
+    assert not flights

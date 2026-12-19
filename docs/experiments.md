@@ -1,12 +1,12 @@
 # Version6 实验配置
 
-单次实验从 `configs/experiments/default.yaml`（定点悬停）或 `configs/experiments/helix.yaml`（起转、垂直起飞、螺旋上升、悬停）开始。两个入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留传感器采样，默认关闭不确定性。
+单次实验从 `configs/04_experiments/default.yaml`（定点悬停）或 `configs/04_experiments/helix.yaml`（起转、垂直起飞、螺旋上升、悬停）开始。两个入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留传感器采样，默认关闭不确定性。
 
 在仓库根目录执行以下命令。第一行只检查配置和 USD 文件，第二行在 Isaac Lab 环境里运行无界面实验。
 
 ```bash
-python -m isaac_drone validate --config configs/experiments/helix.yaml
-python main.py --config configs/experiments/helix.yaml --visualizer none
+python -m isaac_drone validate --config configs/04_experiments/helix.yaml
+python main.py --config configs/04_experiments/helix.yaml --visualizer none
 ```
 
 ## 只改变一项
@@ -14,14 +14,14 @@ python main.py --config configs/experiments/helix.yaml --visualizer none
 例如，在螺旋任务中只打开 OU 随机外力，并且固定环境种子。起转的前 2 秒没有外力。
 
 ```bash
-python main.py --config configs/experiments/helix.yaml --visualizer none \
+python main.py --config configs/04_experiments/helix.yaml --visualizer none \
     --set uncertainty.enabled=true \
     --set uncertainty.environment.ou_force=true \
     --set 'effects.ou_wrench.force_std_w_n=[0.5,0.5,0.5]' \
     --set seeds.environment=13
 ```
 
-如需复用同一工况，可在 `configs/experiments/` 新建一个 YAML 文件。下面的例子只修改质量失配，仿真质量是控制器和规划器标称质量的 1.1 倍。
+如需复用同一工况，可在 `configs/04_experiments/` 新建一个 YAML 文件。下面的例子只修改质量失配，仿真质量是控制器和规划器标称质量的 1.1 倍。
 
 ```yaml
 extends: helix.yaml
@@ -38,7 +38,7 @@ model_mismatch:
 用同一组参数对照 OU 外力的开关效果，可以先验证两组实验。去掉 `--dry-run` 后再运行。
 
 ```bash
-python batch.py --config configs/experiments/helix.yaml --dry-run \
+python batch.py --config configs/04_experiments/helix.yaml --dry-run \
     --set uncertainty.enabled=true --grid 'uncertainty.environment.ou_force=[false,true]'
 ```
 
@@ -48,14 +48,14 @@ python batch.py --config configs/experiments/helix.yaml --dry-run \
 
 | 路径（相对 configs/） | 负责的参数 |
 |---|---|
-| `simulation.yaml` | 仿真步长、控制间隔、场景、记录与视频 |
-| `drone/arl_robot_1.yaml` | USD、初始条件、螺旋桨和电机、分配器、失配比例 |
-| `controllers/cascaded.yaml` | 分层控制选择。当前只有 `position: pid` 配合 `attitude: geometric` |
-| `controllers/geometric.yaml`、`controllers/helix.yaml` | 默认增益和限制、螺旋任务专用覆盖值 |
-| `trajectories/hold.yaml`、`trajectories/helix.yaml` | 参考轨迹与任务完成判据 |
-| `sensors/pixhawk.yaml` | 采样频率、安装位置、误差幅值、延迟与反馈选择 |
-| `environment/effects.yaml` | OU、风场和其他外力模型的参数 |
-| `uncertainty/switches.yaml` | 不确定性总开关、分项开关、独立种子 |
+| `01_base/simulation.yaml` | 仿真步长、控制间隔、场景、记录与视频 |
+| `01_base/drone/arl_robot_1.yaml` | USD、初始条件、螺旋桨和电机、分配器、失配比例 |
+| `02_modules/controllers/cascaded.yaml` | 分层控制选择。当前只有 `position: pid` 配合 `attitude: geometric` |
+| `01_base/controllers/geometric.yaml`、`02_modules/controllers/helix.yaml` | 默认增益和限制、螺旋任务专用覆盖值 |
+| `02_modules/trajectories/hold.yaml`、`02_modules/trajectories/helix.yaml` | 参考轨迹与任务完成判据 |
+| `02_modules/sensors/pixhawk.yaml` | 采样频率、安装位置、误差幅值、延迟与反馈选择 |
+| `02_modules/environment/effects.yaml` | OU、风场和其他外力模型的参数 |
+| `02_modules/uncertainty/switches.yaml` | 不确定性总开关、分项开关、独立种子 |
 
 ## 开关的生效规则
 
@@ -69,7 +69,7 @@ python batch.py --config configs/experiments/helix.yaml --dry-run \
 
 ## 复现实验
 
-显式选择 `configs/arl_robot_1.yaml`、`configs/helix.yaml`、`configs/helix_moderate.yaml` 或 `configs/helix_rotor_wind.yaml` 可以沿用 Version5 的数值配置。旧入口不含 `uncertainty` 段，原有 `effects.*.enabled`、传感器误差与电机采样设置会直接生效。Python 中 `load_config()` 保留旧默认路径，`load_config(EXPERIMENT_CONFIG)` 使用 V6 悬停配置。
+显式选择 `configs/03_tasks/arl_robot_1.yaml`、`configs/03_tasks/helix.yaml`、`configs/03_tasks/helix_moderate.yaml` 或 `configs/03_tasks/helix_rotor_wind.yaml` 可以沿用 Version5 的数值配置。旧入口不含 `uncertainty` 段，原有 `effects.*.enabled`、传感器误差与电机采样设置会直接生效。Python 中 `load_config()` 沿用旧版悬停设置，`load_config(EXPERIMENT_CONFIG)` 使用 V6 悬停配置。
 
 ## 时间规划与控制方式
 

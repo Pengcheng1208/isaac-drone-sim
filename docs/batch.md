@@ -3,7 +3,7 @@
 在项目根目录执行。先展开并校验所有配置，预览前五组。预览不启动 Isaac Sim，也不创建实验目录。
 
 ```bash
-python batch.py --config configs/experiments/batch.yaml --dry-run
+python batch.py --config configs/04_experiments/batch.yaml --dry-run
 ```
 
 样例以悬停为基准，比较两组位置增益。`base` 路径相对于该批量配置文件。`variables` 中的键沿用单次实验的 `--set` 路径，每个键后列出候选值，多项取笛卡尔积。
@@ -19,14 +19,14 @@ variables:
 在 Isaac Lab 环境中执行。默认串行，每组启动独立的无界面 Isaac Sim 进程，不自动出图。按需传入 `--figures`。如果需要并行，可显式指定 `--workers 2` 等值，请考虑同一设备上多个进程的显存占用。
 
 ```bash
-python batch.py --config configs/experiments/batch.yaml --output runs/hold-test
-python batch.py --config configs/experiments/batch.yaml --output runs/hold-test --resume
+python batch.py --config configs/04_experiments/batch.yaml --output runs/hold-test
+python batch.py --config configs/04_experiments/batch.yaml --output runs/hold-test --resume
 ```
 
 也可以直接向单次实验配置传入 `--grid`。例如对两组增益分别测试三个环境随机种子，显式开启 OU 外力，预览六组实验。
 
 ```bash
-python -m isaac_drone sweep --config configs/experiments/helix.yaml \
+python -m isaac_drone sweep --config configs/04_experiments/helix.yaml \
   --set uncertainty.enabled=true --set uncertainty.environment.ou_force=true \
   --grid 'controller.position_kp=[[20,20,16],[18,18,16]]' \
   --grid 'seeds.environment=[0,1,2]' --dry-run

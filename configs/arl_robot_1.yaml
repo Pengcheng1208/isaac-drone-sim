@@ -1,8 +1,0 @@
-# V5 兼容入口。V6 实验默认使用 experiments/default.yaml。
-extends:
-  - simulation.yaml
-  - drone/arl_robot_1.yaml
-  - controllers/geometric.yaml
-  - environment/effects.yaml
-  - sensors/pixhawk.yaml
-  - trajectories/hold.yaml

@@ -8,10 +8,10 @@ An experiment consists of one YAML file (which can inherit from one or more pare
 
 | File | Contents |
 |---|---|
-| `configs/arl_robot_1.yaml` | Base config: simulation, vehicle, thrusters, scene, logging, recording, default geometric controller, hover in place from an airborne initial state (hold) |
-| `configs/helix.yaml` | Inherits the base config: ground takeoff from zero rotor speed + minimum-time helix, completion criterion |
-| `configs/helix_moderate.yaml` | Inherits helix: a slower version with the same geometry and a fixed duration (peak about 3.3 m/s), which leaves margin for feedback |
-| `configs/helix_rotor_wind.yaml` | Inherits helix: turns off the center-of-mass OU force and applies a world-frame wind field to the rotors instead (an OU example that is random only along the x axis; the coefficients are nominal values with their sources noted) |
+| `configs/03_tasks/arl_robot_1.yaml` | Base config: simulation, vehicle, thrusters, scene, logging, recording, default geometric controller, hover in place from an airborne initial state (hold) |
+| `configs/03_tasks/helix.yaml` | Inherits the base config: ground takeoff from zero rotor speed + minimum-time helix, completion criterion |
+| `configs/03_tasks/helix_moderate.yaml` | Inherits helix: a slower version with the same geometry and a fixed duration (peak about 3.3 m/s), which leaves margin for feedback |
+| `configs/03_tasks/helix_rotor_wind.yaml` | Inherits helix: turns off the center-of-mass OU force and applies a world-frame wind field to the rotors instead (an OU example that is random only along the x axis; the coefficients are nominal values with their sources noted) |
 
 A child file inherits from a parent file with `extends: <relative path>` and only needs to write the differences:
 
@@ -26,10 +26,10 @@ For a new experiment, the recommended way is to copy the closest file, rename it
 All commands accept `--set key.path=value` (can be repeated), and the value is parsed as YAML:
 
 ```bash
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix.yaml \
     --set controller.position_kp=[10,10,6] --set trajectory.turns=3 --set simulation.seed=1
 # Replace a whole section: switch to hold and turn off the completion criterion
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix.yaml \
     --set 'trajectory={kind: hold}' --set completion=null
 ```
 
@@ -50,7 +50,7 @@ The full config after overrides is written to `config.json` in the run directory
 | `effects` | Constant external force/torque, `ou_wrench` random disturbance (force in the world frame, torque in the body frame; mean + per-axis standard deviation + correlation time), wind field `wind`, wind acting on the rotors `rotor_wind`, aerodynamic drag. `ou_wrench` is on by default (force mean [1,0,0] N, standard deviation 0.5 N on each axis, τ=1 s; in `helix.yaml` it takes effect from 2 s, when spin-up ends), and the others are off by default. The wind field and wind acting on the rotors are described below |
 | `model_mismatch` | Ratio of the plant's actual value to the controller's nominal value: `mass_ratio`, `inertia_ratio`, `thrust_coefficient_ratio`, `reaction_torque_ratio`; all 1 means no mismatch, and the default is all 1 (off) |
 | `scene` / `logging` | Ground and lighting; log directory, the experiment name `run_name` used in the run directory name (`null` = the YAML file name), logging interval, flush interval |
-| `sensors` (optional) | IMU, magnetometer, barometer, and GPS readings synthesized from ground truth, with their error models (see below); when omitted, the default section in `configs/arl_robot_1.yaml` is used (all on). Turning sensors on or off does not change the flight result |
+| `sensors` (optional) | IMU, magnetometer, barometer, and GPS readings synthesized from ground truth, with their error models (see below); when omitted, the default section in `configs/03_tasks/arl_robot_1.yaml` is used (all on). Turning sensors on or off does not change the flight result |
 | `estimation` (optional) | Use `mode: truth` and `kind: null`. Legacy truth configurations may still name an unused passthrough. Shadow and closed-loop estimation require a registered sensor filter. No such filter ships yet. |
 
 `vehicle.launch.spin_up_s`: during spin-up, the reference stays at the start point and the motor command is multiplied by a smooth 0→1 envelope, and the trajectory starts only when spin-up ends. For ground takeoff this value must be > 0. For ground takeoff, the trajectory is anchored to the backend ground truth (the physical placement position); for an airborne start, it is anchored to the state the controller sees (which can be the estimator output).
@@ -72,19 +72,19 @@ When wind acts on the rotors (`rotor_wind`, which requires `wind.enabled` to be 
 - **Along the rotor axis** (`axial`): the wind at each rotor is rotated into the body frame and its component along the rotor axis `u_axial,i` is taken (updraft is positive). It is converted into an equivalent rotor speed offset `δΩ_i = c/2 · Ω_hover,i · u_axial,i`, which is added after the motor model: thrust and reaction torque are computed from `k_f·(Ω_i + δΩ_i)²`, and the motor state itself does not change. `c` is `thrust_gain_per_m_s`, the fractional change in thrust per rotor for each 1 m/s of axial wind at hover, and BEMT linearization gives `c = κ / v_h`. `Ω_hover,i` is the speed of rotor i when the four rotors share the weight equally. The offset does not depend on the current rotor speed, so the thrust change is proportional to rotor speed, not to thrust.
 - **In the rotor disk plane** (`inplane_drag`): rotor speed cannot produce a horizontal force, so this part is applied at the center of mass as a drag `k · u_inplane` in the direction of the wind. `k` is `drag_n_per_m_s`.
 - Only the wind itself is included, not the relative airflow from the vehicle's own motion, so the result in still air is exactly the same as with wind turned off. The linear model is reliable up to a total wind speed of about 3 m/s (about half of the hover downwash velocity).
-- The coefficients have no default values. They must be filled in and their sources noted. `configs/helix_rotor_wind.yaml` gives nominal values and how they were derived.
+- The coefficients have no default values. They must be filled in and their sources noted. `configs/03_tasks/helix_rotor_wind.yaml` gives nominal values and how they were derived.
 
 The old center-of-mass OU force `ou_wrench` is kept unchanged and can be used as a control group.
 
 ```bash
 # Wind that is random only along the z axis; everything else as in helix_rotor_wind.yaml
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix_rotor_wind.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix_rotor_wind.yaml \
     --set 'effects.wind.turbulence.direction_w=[0,0,1]'
 # Sweep the wind speed standard deviation and the seed along the same direction
-python -m isaac_drone sweep --config configs/helix_rotor_wind.yaml \
+python -m isaac_drone sweep --config configs/03_tasks/helix_rotor_wind.yaml \
     --grid 'effects.wind.turbulence.stationary_std_w_m_s=[0.5,1.0,1.5,2.0]' --grid 'simulation.seed=[0,1,2,3,4]'
 # A 2 m/s downdraft that appears suddenly at 6 s and lasts 2 s
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix_rotor_wind.yaml \
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix_rotor_wind.yaml \
     --set 'effects.wind.gusts=[{start_time_s: 6.0, duration_s: 2.0, delta_velocity_w_m_s: [0, 0, -2], shape: step}]'
 ```
 
@@ -109,7 +109,7 @@ General rules:
 
 ```bash
 # Record the standard GPS profile while flying on truth
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/helix.yaml --set sensors.gps.profile=standard
+python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix.yaml --set sensors.gps.profile=standard
 # Turn off the sensors (the flight result does not change; the readings are just not recorded)
 python -m isaac_drone run --visualizer none --livestream 0 --set sensors.enabled=false
 ```
@@ -177,14 +177,14 @@ It is also possible to skip registration and pass a controller instance directly
 Robustness experiments follow the approach of Kidambi (IEEE Access 2025) and sweep over parameter mismatch and disturbance strength, for example:
 
 ```bash
-python -m isaac_drone sweep --config configs/helix_moderate.yaml --grid model_mismatch.mass_ratio=[0.75,0.9,1.0,1.15,1.3]
-python -m isaac_drone sweep --config configs/helix_moderate.yaml --set effects.ou_wrench.enabled=true \
+python -m isaac_drone sweep --config configs/03_tasks/helix_moderate.yaml --grid model_mismatch.mass_ratio=[0.75,0.9,1.0,1.15,1.3]
+python -m isaac_drone sweep --config configs/03_tasks/helix_moderate.yaml --set effects.ou_wrench.enabled=true \
     --grid effects.ou_wrench.force_std_w_n=[[0.5,0,0],[1,0,0],[2,0,0]] --grid simulation.seed=[0,1,2,3,4]
 ```
 
 ```bash
 # Isaac Sim sweep. Each point gets a separate process and run directory.
-python -m isaac_drone sweep --config configs/helix.yaml \
+python -m isaac_drone sweep --config configs/03_tasks/helix.yaml \
     --grid 'controller.position_ki=[[0,0,0],[3,3,2],[6,6,4]]' \
     --grid 'controller.velocity_kd=[[6,6,4],[7,7,5]]' \
     --rank helix.position_error_max_m
@@ -204,5 +204,5 @@ Before a sweep starts, the configs of all points are validated. If a single poin
 | `spiral_duration_s` | `helix_duration_s` |
 | `initial_speed_tolerance_m_s`, `initial_angular_speed_tolerance_rad_s` | `rest_speed_tolerance_m_s`, `rest_angular_speed_tolerance_rad_s` |
 | `kind: spiral` alias | Removed; use `helix` |
-| `configs/arl_robot_1_helix.yaml` | `configs/helix.yaml` (`extends: arl_robot_1.yaml`) |
+| `configs/arl_robot_1_helix.yaml` | `configs/03_tasks/helix.yaml` (`extends: arl_robot_1.yaml`) |
 | Telemetry `mission_phase`: `delay/takeoff/spiral/hold` | `spin_up/takeoff/helix/hold` |

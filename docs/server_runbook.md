@@ -37,14 +37,14 @@ nvidia-smi                                   # check that the GPU is idle and no
 cd ~/isaac-drone-sim
 git pull
 source ~/isaacsim-6.1/env_isaacsim/bin/activate
-python -m isaac_drone validate --config configs/helix.yaml   # optional: checks the config and assets in a few seconds
+python -m isaac_drone validate --config configs/03_tasks/helix.yaml   # optional: checks the config and assets in a few seconds
 ```
 
 **4. Start Isaac Sim and load the scene and the drone**
 
 ```bash
 mkdir -p runs && PYTHONUNBUFFERED=1 PUBLIC_IP=<SERVER_PUBLIC_IP> python -m isaac_drone run --backend isaaclab \
-    --config configs/helix.yaml --livestream 1 --wait-for-start 2>&1 | tee runs/helix_$(TZ=America/New_York date +%m%d-%H%M).log
+    --config configs/03_tasks/helix.yaml --livestream 1 --wait-for-start 2>&1 | tee runs/helix_$(TZ=America/New_York date +%m%d-%H%M).log
 ```
 
 The log name and the run directory name use the same clock (US Eastern Time). The server's own clock is UTC+8, so without `TZ=` the two would differ by 12–13 hours.
@@ -55,7 +55,7 @@ Wait until the terminal shows `Scene ready: connect the stream client, then pres
 
 **6. Start the run**: click the terminal where the command is running so that it has the input focus, then press **Enter**. The task lasts 20 s of simulation time and plays back in real time by default. If the physics and recording are slower than real time, playback slows down accordingly (measured at about 0.3× when streaming from uc1, about 70 s; see `playback` in the output). When the run ends, it prints `{"success": ...}`, the program exits, and the stream disconnects. To fly again, repeat step 4.
 
-To change the trajectory or the gains, just change `--config` or add `--set`, for example `--config configs/helix_moderate.yaml` or `--set vehicle.motor_model_enabled=true`. For batch runs without display, use `--visualizer none` (`--wait-for-start` is not needed when not streaming).
+To change the trajectory or the gains, just change `--config` or add `--set`, for example `--config configs/03_tasks/helix_moderate.yaml` or `--set vehicle.motor_model_enabled=true`. For batch runs without display, use `--visualizer none` (`--wait-for-start` is not needed when not streaming).
 
 **7. Check the results and power off**
 

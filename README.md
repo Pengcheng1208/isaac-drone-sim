@@ -2,25 +2,27 @@
 
 ARL-Robot-1 四旋翼飞控实验。飞行统一使用 Isaac Sim / Isaac Lab 的 PhysX 场景。控制器、轨迹、传感器、环境与记录可以分别配置。旧版本保存在分支 `isaac-drone/Version5`。
 
+[配置目录说明](configs/README.md) · 日常实验从 `configs/04_experiments/` 开始。
+
 ## 运行一次实验
 
 在已配置的 Isaac Lab 环境中，从仓库根目录运行。首次使用需通过 Git LFS 取得 USD 模型。开发依赖可用 `python -m pip install -e '.[dev]'` 安装。
 
 ```bash
-python -m isaac_drone validate --config configs/experiments/helix.yaml
-python main.py --config configs/experiments/helix.yaml --visualizer none --livestream 0
+python -m isaac_drone validate --config configs/04_experiments/helix.yaml
+python main.py --config configs/04_experiments/helix.yaml --visualizer none --livestream 0
 python -m isaac_drone runs
 python analyze.py
 ```
 
-无界面运行会启动独立的 Isaac Sim 进程，仍会使用 GPU。省略 `--config` 默认定点悬停。新入口 `configs/experiments/` 默认关闭不确定性，采集传感器数据，使用真值反馈。复现旧实验时显式选择 `configs/helix.yaml` 等旧入口，沿用旧版随机采样与扰动配置。
+无界面运行会启动独立的 Isaac Sim 进程，仍会使用 GPU。省略 `--config` 默认定点悬停。新入口 `configs/04_experiments/` 默认关闭不确定性，采集传感器数据，使用真值反馈。复现旧实验时显式选择 `configs/03_tasks/helix.yaml` 等旧入口，沿用旧版随机采样与扰动配置。
 
 ## 批量和数据
 
 ```bash
-python batch.py --config configs/experiments/batch.yaml --dry-run
-python batch.py --config configs/experiments/batch.yaml --output runs/hold-test
-python batch.py --config configs/experiments/batch.yaml --output runs/hold-test --resume
+python batch.py --config configs/04_experiments/batch.yaml --dry-run
+python batch.py --config configs/04_experiments/batch.yaml --output runs/hold-test
+python batch.py --config configs/04_experiments/batch.yaml --output runs/hold-test --resume
 ```
 
 单次实验在 `runs/` 下建立独立目录，批量实验的每组数据在 `points/` 下。配置、元数据、逐步原始遥测、基础 CSV、字段说明、指标和实验摘要自动保存。默认不出图、不录视频。下列离线命令中的路径请换成实际实验目录。

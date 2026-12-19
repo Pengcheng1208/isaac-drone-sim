@@ -2,7 +2,7 @@
 
 Error models follow the MATLAB ``imuSensor``, ``altimeterSensor`` and ``gpsSensor``
 documentation (parameters, processing order and noise scalings), with default
-values for the Pixhawk 6C components in ``configs/arl_robot_1.yaml``. Pure NumPy.
+values for the Pixhawk 6C components in ``configs/03_tasks/arl_robot_1.yaml``. Pure NumPy.
 """
 
 from .gps import GPS_PROFILES, GpsSensor, resolve_gps_parameters

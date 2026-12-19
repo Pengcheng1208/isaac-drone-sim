@@ -25,13 +25,12 @@ from isaac_drone.estimation import DEFAULT_ESTIMATION, ESTIMATION_MODES, estimat
 from isaac_drone.trajectories import TRAJECTORIES, CompletionParams
 from isaac_drone.uncertainty import apply_switches, validate_switches
 
-from .loader import apply_override, load_yaml_tree
+from .loader import CONFIG_DIR, apply_override, load_yaml_tree
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CONFIG_DIR = REPO_ROOT / "configs"
-DEFAULT_CONFIG = CONFIG_DIR / "arl_robot_1.yaml"
-HELIX_CONFIG = CONFIG_DIR / "helix.yaml"
-EXPERIMENT_CONFIG = CONFIG_DIR / "experiments" / "default.yaml"
+REPO_ROOT = CONFIG_DIR.parent
+DEFAULT_CONFIG = CONFIG_DIR / "03_tasks" / "arl_robot_1.yaml"
+HELIX_CONFIG = CONFIG_DIR / "03_tasks" / "helix.yaml"
+EXPERIMENT_CONFIG = CONFIG_DIR / "04_experiments" / "default.yaml"
 SCHEMA_VERSION = 2
 DEFAULT_RECORDING = {
     "enabled": False,
@@ -44,7 +43,7 @@ DEFAULT_RECORDING = {
 # ZED-F9P-class RTK GNSS. Datasheet densities are single-sided (RMS = density·√(f_s/2)), which is the MATLAB
 # imuSensor default NoiseType "double-sided" (σ per sample = NoiseDensity·√(f_s/s), s = 2).
 # A configuration written before this section existed gets it switched off, so it records exactly what it
-# did before whatever its physics step; configs/arl_robot_1.yaml carries the same values with enabled: true.
+# did before whatever its physics step; configs/03_tasks/arl_robot_1.yaml carries the same values with enabled: true.
 DEFAULT_SENSORS = {
     "enabled": False,
     "imu": {
