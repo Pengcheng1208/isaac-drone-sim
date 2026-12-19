@@ -65,7 +65,7 @@ _CARD_METRICS = (
     ("speed_max_m_s", "Speed max [m/s]", 2),
     ("saturation_fraction", "Motor saturation fraction", 3),
 )
-# Shown only when the run recorded an estimate (estimation.mode shadow or closed_loop, or an injected provider).
+# Show estimation metrics only when the log contains estimated states.
 _ESTIMATION_CARD_METRICS = (
     ("estimation_position_error_rms_m", "Estimation error RMS, position [m]", 4),
     ("estimation_position_error_max_m", "Estimation error max, position [m]", 4),
@@ -266,9 +266,10 @@ def _estimation_text(estimation: dict) -> str:
     mode, kind = estimation.get("mode", "truth"), estimation.get("kind", "?")
     if mode == "closed_loop":
         return f"closed loop: controller flies on the {kind} estimate"
-    if mode == "shadow":
-        return f"shadow: {kind} runs and is recorded, controller flies on truth"
-    return "truth: controller flies on simulation truth"
+    if mode == "truth":
+        return "truth: controller flies on simulation truth"
+    # Preserve historical labels without treating an unknown mode as direct feedback.
+    return f"archived mode {mode} (estimator {kind})"
 
 
 def _settings_rows(config: dict) -> list[tuple[str, str]]:

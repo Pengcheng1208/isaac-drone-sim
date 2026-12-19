@@ -14,7 +14,7 @@ from time import perf_counter_ns
 import numpy as np
 
 from isaac_drone.a_infrastructure.common.types import Wrench
-from isaac_drone.a_infrastructure.common.validation import finite_array
+from isaac_drone.a_infrastructure.common.validation import ConfigurationError, finite_array
 from isaac_drone.a_infrastructure.config import assert_flight_ready, seed_for
 from isaac_drone.c_flight_control.controllers import FlightLimits, VehicleModel, build_controller
 from isaac_drone.c_flight_control.l1_trajectory import SegmentedTrajectory, build_trajectory
@@ -25,7 +25,13 @@ from isaac_drone.c_flight_control.l1_trajectory.timing import smooth_start
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult, BoundedAllocator
 from isaac_drone.d_simulation.environment import build_effects
 from isaac_drone.d_simulation.vehicle.parameters import nominal_mass, nominal_motor, thrust_to_motor_speeds
-from isaac_drone.e_sensing.estimation import DEFAULT_ESTIMATION, build_state_provider, control_errors, estimation_errors
+from isaac_drone.e_sensing.estimation import (
+    DEFAULT_ESTIMATION,
+    ESTIMATION_MODES,
+    build_state_provider,
+    control_errors,
+    estimation_errors,
+)
 from isaac_drone.e_sensing.sensors import DEFAULT_ATTITUDE_PAIRING, build_sensor_suite
 from isaac_drone.f_data.recording.measurements import build_basic_record
 
@@ -46,6 +52,8 @@ class MotionControlLoop:
         self.sensors = build_sensor_suite(config.get("sensors"), config["simulation"]["dt"], gravity)
         estimation = config.get("estimation") or DEFAULT_ESTIMATION
         self.estimation_mode = estimation["mode"]
+        if self.estimation_mode not in ESTIMATION_MODES:
+            raise ConfigurationError(f"estimation.mode must be one of {list(ESTIMATION_MODES)}")
         self.estimator_kind = estimation["kind"]
         self._injected_provider = state_provider
         if state_provider is not None:
@@ -74,7 +82,7 @@ class MotionControlLoop:
     @property
     def controller_uses_estimate(self) -> bool:
         """True when the controller flies on the state provider instead of the backend truth."""
-        return self._injected_provider is not None or self.estimation_mode == "closed_loop"
+        return self.state_provider is not self.backend
 
     @property
     def state_source(self) -> str:

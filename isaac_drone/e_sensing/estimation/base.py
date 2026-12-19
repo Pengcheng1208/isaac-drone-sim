@@ -3,8 +3,6 @@
 ``estimation.mode`` selects what the controller sees:
 
 - ``truth``: the backend truth, as before this package existed (default);
-- ``shadow``: the estimator runs on the sensor readings and is recorded, the
-  controller still flies on truth (debugging);
 - ``closed_loop``: the controller flies on the estimate.
 
 Sensor fusion is pending. Tests install a truth passthrough locally to verify
@@ -18,7 +16,7 @@ from typing import Protocol
 
 from isaac_drone.a_infrastructure.common.types import VehicleState
 
-ESTIMATION_MODES = ("truth", "shadow", "closed_loop")
+ESTIMATION_MODES = ("truth", "closed_loop")
 
 
 class Estimator(Protocol):

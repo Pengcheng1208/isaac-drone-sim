@@ -29,14 +29,26 @@ def passthrough(monkeypatch):
     monkeypatch.setitem(ESTIMATORS, "passthrough", TruthPassthrough)
 
 
-@pytest.mark.parametrize("mode", ["closed_loop", "shadow"])
-def test_flights_reject_fake_or_missing_sensor_estimators(mode):
+def test_retired_mode_is_rejected_even_with_registered_filter(passthrough):
+    invalid = {"mode": "shadow", "kind": "passthrough"}
+    with pytest.raises(ConfigurationError, match=r"estimation\.mode"):
+        load_config(overrides=["estimation.mode=shadow", "estimation.kind=passthrough"])
+    with pytest.raises(ConfigurationError, match=r"estimation\.mode"):
+        build_state_provider(invalid, None)
+    cfg = load_config()
+    plant = SyntheticBackend(cfg)
+    cfg["estimation"] = invalid
+    with pytest.raises(ConfigurationError, match=r"estimation\.mode"):
+        MotionControlLoop(cfg, plant, state_provider=TruthPassthrough(plant))
+
+
+def test_flights_reject_fake_or_missing_sensor_estimators():
     with pytest.raises(ConfigurationError, match="test-only"):
-        load_config(overrides=[f"estimation.mode={mode}", "estimation.kind=passthrough"])
+        load_config(overrides=["estimation.mode=closed_loop", "estimation.kind=passthrough"])
     with pytest.raises(ConfigurationError, match="not implemented"):
-        load_config(overrides=[f"estimation.mode={mode}"])
+        load_config(overrides=["estimation.mode=closed_loop"])
     with pytest.raises(ConfigurationError, match="test-only"):
-        build_state_provider({"mode": mode, "kind": "passthrough"}, None)
+        build_state_provider({"mode": "closed_loop", "kind": "passthrough"}, None)
 
 
 def test_legacy_truth_ignores_unused_passthrough():
@@ -86,21 +98,17 @@ def test_each_mode_records_its_state_source_and_estimation_fields(passthrough):
     assert (
         truth_loop.state_provider is truth_loop.backend and truth_loop.run_metadata()["estimation"]["mode"] == "truth"
     )
-    shadow_loop, shadow = steps(
-        load_config(overrides=[*QUIET, "estimation.mode=shadow", "estimation.kind=passthrough"]), 5
-    )
-    record = shadow[-1]["estimation"]
-    assert shadow[-1]["state_source"] == "simulation_truth" and not record["used_by_controller"]
-    assert record["kind"] == "passthrough" and record["mode"] == "shadow"
-    assert record["error"]["position_norm_m"] == 0.0 and record["error"]["tilt_error_rad"] == 0.0
-    assert record["covariance_diag"] is None and record["nis"] is None
-    np.testing.assert_allclose(
-        record["control_error"]["position_w_m"], shadow[-1]["basic"]["position_error_w_m"], atol=1e-12
-    )
-    assert isinstance(shadow_loop.state_provider, TruthPassthrough) and shadow_loop.state_provider.updates == 5
     closed_loop, closed = steps(
         load_config(overrides=[*QUIET, "estimation.mode=closed_loop", "estimation.kind=passthrough"]), 5
     )
+    record = closed[-1]["estimation"]
+    assert record["kind"] == "passthrough" and record["mode"] == "closed_loop"
+    assert record["error"]["position_norm_m"] == 0.0 and record["error"]["tilt_error_rad"] == 0.0
+    assert record["covariance_diag"] is None and record["nis"] is None
+    np.testing.assert_allclose(
+        record["control_error"]["position_w_m"], closed[-1]["basic"]["position_error_w_m"], atol=1e-12
+    )
+    assert isinstance(closed_loop.state_provider, TruthPassthrough) and closed_loop.state_provider.updates == 5
     assert closed[-1]["state_source"] == "estimate:passthrough" and closed[-1]["estimation"]["used_by_controller"]
     assert closed_loop.run_metadata()["state_source"] == "estimate:passthrough"
     assert closed_loop.run_metadata()["sensors"]["sensors"]["gps"]["profile"] == "rtk"
@@ -189,7 +197,7 @@ def test_run_directory_carries_sensor_records_metrics_card_and_figures(tmp_path,
         overrides=[
             "simulation.duration_s=0.6",
             "completion=null",
-            "estimation.mode=shadow",
+            "estimation.mode=closed_loop",
             "estimation.kind=passthrough",
         ],
     )
@@ -201,16 +209,18 @@ def test_run_directory_carries_sensor_records_metrics_card_and_figures(tmp_path,
     gps = [record["sensors"]["gps"] for record in step_records if record["sensors"]["gps"] is not None]
     assert gps and gps[0]["time_s"] == pytest.approx(0.1) and len(gps[0]["position_w_m"]) == 3
     metadata = json.loads((result.run_dir / "metadata.json").read_text())
-    assert metadata["state_source"] == "simulation_truth" and metadata["sensors"]["sensors"]["imu"]["rate_hz"] == 200
+    assert (
+        metadata["state_source"] == "estimate:passthrough" and metadata["sensors"]["sensors"]["imu"]["rate_hz"] == 200
+    )
     metrics = json.loads((result.run_dir / "metrics.json").read_text())
     assert metrics["overall"]["estimation_position_error_rms_m"] == 0.0
     assert metrics["overall"]["control_position_error_rms_m"] == pytest.approx(
         metrics["overall"]["position_error_rms_m"]
     )
     assert metrics["phases"]["spin_up"]["estimation_velocity_error_rms_m_s"] == 0.0
-    assert metrics["run"]["estimation_mode"] == "shadow"
+    assert metrics["run"]["estimation_mode"] == "closed_loop"
     card = (result.run_dir / "README.md").read_text(encoding="utf-8")
-    assert "| State estimation | shadow: passthrough runs and is recorded, controller flies on truth |" in card
+    assert "| State estimation | closed loop: controller flies on the passthrough estimate |" in card
     sensors_row = "IMU 200 Hz (vibration), magnetometer 50 Hz, barometer 50 Hz, GPS 10 Hz (rtk, 0.12 s delay)"
     assert f"| Sensors (synthetic readings) | {sensors_row} |" in card
     assert "| Estimation error RMS, position [m] |" in card

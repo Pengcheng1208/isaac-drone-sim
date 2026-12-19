@@ -23,12 +23,15 @@ def estimator_factory(kind):
             "estimation.kind=passthrough is test-only. Use estimation.mode=truth for simulation truth."
         )
     raise ConfigurationError(
-        f"estimation.kind {kind!r} is not implemented. Select a sensor estimator for shadow or closed_loop, "
+        f"estimation.kind {kind!r} is not implemented. Select a registered closed_loop estimator, "
         "or use estimation.mode=truth."
     )
 
 
 def build_state_provider(section: Mapping, backend):
+    """Only an active feedback filter can be built through this interface."""
+    if section.get("mode") != "closed_loop":
+        raise ConfigurationError("Building an estimator requires estimation.mode=closed_loop")
     return estimator_factory(section["kind"])(backend)
 
 

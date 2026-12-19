@@ -100,7 +100,7 @@ When `estimation.mode: truth` and no state provider is injected, this field is `
 
 | Field | Meaning |
 |---|---|
-| `kind` / `mode` / `used_by_controller` | Estimator type (`passthrough` appears only in tests and older logs), mode (`shadow`, `closed_loop`, or `injected` for an injected provider), and whether the controller used this state |
+| `kind` / `mode` / `used_by_controller` | Estimator type (`passthrough` appears only in tests and older logs), mode (`closed_loop` or `injected` for an injected provider), and whether the controller used this state |
 | `state` | Estimated state at the end of the step (`time_s`, `position_w`, `quaternion_wxyz`, `linear_velocity_w`, `angular_velocity_b`), at the same time as `post_step_state` |
 | `error` | **Estimation error = ground truth − estimate**: `position_w_m`, `velocity_w_m_s`, `angular_velocity_b_rad_s` and their norms; the attitude error is split into the rotation vector `attitude_error_rad` (Log(R_estᵀ R_true)), its angle `attitude_error_angle_rad`, the tilt error `tilt_error_rad` (the angle between the two body Z axes), and the yaw error `yaw_error_rad` |
 | `control_error` | **Control error = reference − estimate**: `position_w_m`, `velocity_w_m_s` and their norms; the reference is the target held in this step |
@@ -136,7 +136,7 @@ python -m isaac_drone plot runs/<run directory>   # a specific run
 | `sensors_accelerometer.png` / `sensors_gyroscope.png` | IMU readings vs true specific force / true angular velocity (sensor frame); the last row shows ground truth − reading. The horizontal axis is the reading's own time; drawn only for runs with sensors enabled |
 | `sensors_magnetometer.png` / `sensors_barometer.png` | Magnetometer reading vs true magnetic field (geomagnetic field + motor interference); barometric altitude vs true altitude of the mounting point |
 | `sensors_gps_position.png` / `sensors_gps_velocity.png` | GPS antenna position/velocity readings vs ground truth (local ENU), aligned by reading time, so the delay does not show on the horizontal axis |
-| `estimation_position.png` / `estimation_velocity.png` / `estimation_attitude.png` / `estimation_angular_velocity.png` | Estimate vs ground truth; the last row shows the estimation error (ground truth − estimate); in the attitude plot the error norm is the rotation angle. Drawn only for `shadow` / `closed_loop` runs (or runs with an injected state provider) |
+| `estimation_position.png` / `estimation_velocity.png` / `estimation_attitude.png` / `estimation_angular_velocity.png` | Estimate vs ground truth; the last row shows the estimation error (ground truth − estimate); in the attitude plot the error norm is the rotation angle. Drawn for runs containing recorded state estimates |
 
 The vertical dashed lines in the plots are the boundaries between mission phases (taken from `mission_phases` in `metadata.json`, for example spin_up / takeoff / helix / hold; old run directories use the earlier delay / takeoff / helix / hold boundaries). Error columns missing from old logs are computed as "ideal − actual" when plotting, and for quantities without an ideal value only the actual value is drawn.
 
