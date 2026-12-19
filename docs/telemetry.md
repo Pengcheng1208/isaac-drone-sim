@@ -44,7 +44,7 @@ Every tracked quantity is recorded as an ideal value, an actual value, and an er
 | Acceleration | `target_acceleration_w_m_s2` | `acceleration_w_m_s2` (velocity difference) | `acceleration_error_w_m_s2`, `acceleration_error_norm_m_s2` |
 | Attitude | `target_quaternion_wxyz`, `target_attitude_rpy_rad` (desired attitude R_d from the controller) | `quaternion_wxyz`, `attitude_rpy_rad` | `attitude_error_rpy_rad` (per-angle difference, wrapped to ±π), `attitude_error_angle_rad` (single rotation angle from actual to desired) |
 | Angular velocity | `target_angular_velocity_b_rad_s` (desired angular velocity from the controller, rotated into the actual body frame) | `angular_velocity_b_rad_s` | `angular_velocity_error_b_rad_s`, `angular_velocity_error_norm_rad_s` |
-| Motor speed | `motor_speed_command_rps` / `_rpm` (command sent to the motor model) | `motor_speed_rps` / `_rpm` | `motor_speed_error_rps` / `_rpm` |
+| Motor speed | `motor_speed_command_rps` / `_rpm` (limited speed command) | `motor_speed_rps` / `_rpm` | `motor_speed_error_rps` / `_rpm` |
 | Rotor thrust | `motor_thrust_command_n` | `motor_thrust_applied_n` | `motor_thrust_error_n` |
 | Force | `force_command_b_n` (control demand) | `force_motor_b_n` (motor output) | `force_error_b_n`, `force_error_norm_n` |
 | Torque | `torque_command_b_nm` | `torque_motor_b_nm` | `torque_error_b_nm`, `torque_error_norm_nm` |
@@ -52,26 +52,22 @@ Every tracked quantity is recorded as an ideal value, an actual value, and an er
 Notes:
 
 - Attitude is written as Z-Y-X Euler angles (roll, pitch, yaw) so that it is easy to read, and the quaternion is still the unambiguous original record. The per-angle error is not a rotation vector; to judge the size of the attitude error, use `attitude_error_angle_rad`.
-- Force/torque error = control demand − motor output. It includes both allocation saturation and motor response lag. The intermediate values after allocation are still recorded in `force_allocated_b_n` / `torque_allocated_b_nm`.
+- Force and torque tracking errors include allocation saturation, launch scaling and any model mismatch.
 - The net force derived from motion, `force_net_w_n`, is a result. Its ideal value is mass × target acceleration, and its error equals mass × acceleration error, so it is not recorded a second time.
 - The target stays the same within a control period (by default physics runs at 200 Hz and control at 100 Hz), while the actual value changes at every physics step. So the error shows a small sawtooth between neighboring steps. This comes from holding the target and is not a recording error.
 - When there is no source for the ideal value (for example, old logs or a custom backend), the corresponding ideal-value and error columns are left empty instead of being filled with 0.
 
 ## Wind and disturbances
 
-These columns come after the existing columns, and the positions of the existing columns do not change. When the corresponding model is not enabled, the whole column is left empty. Each column is sampled at the start of the physics step and is the value that acts during that step.
+Disabled environment channels are blank. Read columns by name when comparing older runs.
 
 | Field | Meaning |
 |---|---|
 | `wind_w_m_s` / `wind_mean_w_m_s` / `wind_turbulence_w_m_s` / `wind_speed_m_s` | World-frame wind velocity at the center of mass, its deterministic part (mean + gradient + gusts), its OU turbulence part, and the wind speed; 0 outside the wind field time window |
-| `rotor_axial_wind_m_s` | Wind velocity component along the rotor axis at each rotor (updraft is positive) |
-| `rotor_speed_offset_rps` / `_rpm` | Equivalent rotor speed offset of each rotor converted from the wind, added after the motor model |
-| `rotor_speed_effective_rps` / `_rpm` | Motor speed + offset, which is the equivalent rotor speed for the actual thrust when there is wind; it is not the motor state |
-| `force_wind_drag_b_n` | Wind drag in the rotor disk plane (body frame, applied at the center of mass), already included in `force_disturbance_b_n` |
-| `force_ou_w_n` / `force_ou_mean_w_n` | Actually applied value and mean of the old OU random force at the center of mass (world frame); 0 outside the time window, already included in the total disturbance force |
-| `torque_ou_b_nm` / `torque_ou_mean_b_nm` | Actually applied value and mean of the OU random torque (body frame) |
+| `force_wind_drag_b_n` | Airframe force in body axes, also recorded as the disturbance force |
+| `torque_wind_drag_b_nm` | Moment about the CoM in body axes, also recorded as the disturbance moment |
 
-When wind acts on the rotors, `motor_thrust_applied_n` is the thrust actually applied to the blades, kf·(RPS + offset)², so `motor_thrust_error_n`, `force_error_b_n`, and `torque_error_b_nm` also include the effect of wind on the rotors; `motor_speed_rps` is still the motor state itself.
+These two fields describe the same physical load as the disturbance fields. Do not add them again.
 
 ## Sensor readings and state estimation (JSONL)
 
@@ -127,9 +123,8 @@ python -m isaac_drone plot runs/<run directory>   # a specific run
 | `motor_speed.png` / `rotor_thrust.png` | Speeds of the four motors (rpm) and thrust of each rotor, actual vs commanded; the last row shows the error; when wind acts on the rotors, the speed plot also shows the equivalent rotor speed |
 | `force.png` / `torque.png` | Body-frame force/torque, motor output vs control demand; the last row shows the error |
 | `wind.png` | Three axes of the world-frame wind velocity at the center of mass: actual wind velocity vs mean + gusts; the last row shows the OU turbulence part and its norm (maximum, RMS). Drawn only for runs with the wind field enabled |
-| `rotor_wind.png` | Equivalent rotor speed of each rotor vs motor speed; the last row shows the rotor speed offset caused by wind. Drawn only for runs with `rotor_wind.axial` enabled |
-| `wind_drag.png` | Wind drag in the rotor disk plane (body frame). Drawn only for runs with `rotor_wind.inplane_drag` enabled |
-| `ou_force.png` / `ou_torque.png` | The old OU random force at the center of mass (world frame) / torque (body frame): actually applied value vs mean; the last row shows the OU random part. Drawn only for runs with `ou_wrench` enabled and this term not all 0 |
+| `wind_drag.png` | Airframe drag force in body axes |
+| `wind_torque.png` | Aerodynamic moment about the CoM in body axes |
 | `sensors_accelerometer.png` / `sensors_gyroscope.png` | IMU readings vs true specific force / true angular velocity (sensor frame); the last row shows ground truth − reading. The horizontal axis is the reading's own time; drawn only for runs with sensors enabled |
 | `sensors_magnetometer.png` / `sensors_barometer.png` | Magnetometer reading vs true magnetic field (geomagnetic field + motor interference); barometric altitude vs true altitude of the mounting point |
 | `sensors_gps_position.png` / `sensors_gps_velocity.png` | GPS antenna position/velocity readings vs ground truth (local ENU), aligned by reading time, so the delay does not show on the horizontal axis |
@@ -175,17 +170,11 @@ The world-frame angular acceleration is computed by differencing the world-frame
 
 ## Where the motor speed comes from
 
-In the USD of this vehicle the rotors are attached with fixed joints, so there is no real rotary joint encoder that can be read directly. The native thruster uses internally:
-
-```text
-thrust_state = sampled_kf × rps²
-```
-
-The log reads the integrated RPS motor state directly and then converts it to rpm and rad/s. The actual thrust is each motor's **own coefficient from the current sampling** multiplied by the actual RPS²; the target rotor speed and the actual rotor speed are recorded separately.
+The rotor joints are fixed. Each rotor applies its limited speed immediately. The thrust is its sampled coefficient times squared speed in rev/s.
 
 The rotor order is fixed as back-left BL, back-right BR, front-left FL, front-right FR. The recorded values are non-negative magnitudes; the sign of the reaction torque in the config does not represent a measured mechanical rotation direction.
 
-`motor_speed_source` says that this rotor speed is a state computed with the native integration formula, not data from a real encoder. `motor_thrust_command_n` and `motor_thrust_applied_n` are kept separately so that motor response lag and saturation are easy to see. When the motor model is off (the default, `backend.motor_model_enabled: false`), the rotor speed is set directly to the limited command at every physics step, `motor_speed_source` is `direct_rps_state_set_to_limited_command_each_step_motor_model_off`, and the actual value differs from the command only by the clipping at the operating limits.
+`motor_speed_source` identifies the limited command, with no physical encoder measurement.
 
 ## Stages of force and torque
 
@@ -193,8 +182,8 @@ The rotor order is fixed as back-left BL, back-right BR, front-left FL, front-ri
 |---|---|
 | `force_command` / `torque_command` | The vehicle force/torque the controller wants |
 | `force_allocated` / `torque_allocated` | The target after allocation with the thrust limits of the four rotors taken into account |
-| `force_motor` / `torque_motor` | The vehicle force/torque from the thrust actually output after the native motor dynamics update |
-| `force_disturbance` / `torque_disturbance` | Additional force/torque produced by the explicit disturbance and aerodynamic models |
+| `force_motor` / `torque_motor` | Combined load from the individual rotor thrusts and reaction torques |
+| `force_disturbance` / `torque_disturbance` | Body drag from the wind field and vehicle motion |
 | `force_submitted` / `torque_submitted` | Sum, about the vehicle center of mass, of the per-rotor submitted values and the explicit additional effects; it is only a diagnostic total and is not submitted as a vehicle-level control quantity |
 | `force_net` / `torque_net` | Interval-averaged total net force/torque derived from the actual motion in this physics step |
 
@@ -220,6 +209,4 @@ A missing reading is written as null or an empty cell. A non-finite number or a 
 
 ## Diagnostics for the mission and controller
 
-`motor_command_rps` is the command to the four motors in the current step (after the spin-up envelope and the operating limits), `backend.commanded_motor_speed_rps` is the target accepted by the actuator, and `basic.motor_speed_rps` is the actual rotor speed after the dynamic response (the same as the accepted target when the motor model is off). `startup_fraction` is the spin-up envelope in 0..1, and `motor_command_thrust_n` is the static thrust target for the accepted rotor speed; `allocated_thrust_n` keeps the closed-loop allocation result before the startup scaling.
-
-`external_wrench_b` is the total disturbance force/torque from effects (body frame), and `gyroscopic_torque_b_nm` is the rotor gyroscopic torque, recorded separately; the sum of the two is the additional force/torque submitted to the backend. `setpoint.jerk_w` and `setpoint.snap_w` record the analytic reference derivatives. `controller` records the controller type `kind` and its own details: for `geometric`, `force_derivative_source` says whether the path is analytic reference/numerical feedback or full numerical differencing after limiting. The "ideal values" of attitude/angular velocity are the desired attitude and desired angular velocity given by the controller. `mission_phase` is `spin_up` (spin-up on the ground) or the name of a trajectory segment; for example, a helix mission has `spin_up / takeoff / helix / hold`, and a hold mission has `hold`. When `completion` is configured, `mission` stores the post-step ground-truth error, the continuous time within tolerance, and the success and timeout flags; otherwise it is null. These diagnostics are in the JSONL; the basic CSV still keeps the motion and dynamics data fields.
+The current `motor_command_rps` includes startup scaling and rotor limits. The backend applies the rotor commands immediately. The environment supplies `external_wrench_b` in body axes about the CoM. Optional `gyroscopic_torque_b_nm` is recorded separately.

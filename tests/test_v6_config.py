@@ -39,9 +39,9 @@ def test_helix_migration_keeps_the_same_reference_and_gains():
     assert new["controller"] == dict(
         baseline["controller"], architecture="cascaded", position="pid", attitude="geometric"
     )
-    assert baseline["effects"]["ou_wrench"]["enabled"]
-    assert not new["effects"]["ou_wrench"]["enabled"]
-    assert new["effects"]["ou_wrench"]["start_time_s"] == 2.0
+    assert not baseline["effects"]["wind"]["enabled"]
+    assert not new["effects"]["wind"]["enabled"]
+    assert new["effects"]["wind"]["start_time_s"] == 2.0
 
 
 def test_default_run_keeps_all_sensor_channels_and_removes_measurement_errors():
@@ -76,21 +76,24 @@ def test_each_grid_point_resolves_from_original_values_and_master_masks_subswitc
         "uncertainty.model.inertia_z=true",
         "model_mismatch.mass_ratio=1.1",
         "model_mismatch.inertia_ratio=[0.5, 1.2, 1.1]",
-        "uncertainty.environment.ou_torque=true",
-        "effects.ou_wrench.torque_std_b_nm=[0,0,0.02]",
+        "uncertainty.environment.wind=true",
+        "effects.wind.velocity_w_m_s=[1,0,0]",
+        "effects.aerodynamic.linear_drag_b_kg_s=[[1,0,0],[0,1,0],[0,0,1]]",
+        "effects.aerodynamic.quadratic_drag_b_kg_m=[0,0,0]",
+        "effects.aerodynamic.angular_linear_drag_b_nm_s=[[0,0,0],[0,0,0],[0,0,0]]",
+        "effects.aerodynamic.center_of_pressure_b_m=[0,0,0]",
         "uncertainty.sensors.accelerometer=true",
         "uncertainty.sensors.measurement_delay=true",
     ]
     off = resolve_config(tree, overrides, run_name="off")
     on = resolve_config(tree, [MASTER, *overrides], run_name="on")
     assert off["model_mismatch"]["mass_ratio"] == 1.0
-    assert not off["effects"]["ou_wrench"]["enabled"]
+    assert not off["effects"]["wind"]["enabled"]
     assert not off["sensors"]["gps"]["delay_s"]
     assert on["model_mismatch"]["mass_ratio"] == 1.1
     assert on["model_mismatch"]["inertia_ratio"] == [1, 1, 1.1]
-    ou = on["effects"]["ou_wrench"]
-    assert ou["enabled"] and ou["force_mean_w_n"] == ou["force_std_w_n"] == [0, 0, 0]
-    assert ou["torque_std_b_nm"] == [0, 0, 0.02]
+    assert on["effects"]["wind"]["enabled"]
+    assert on["effects"]["wind"]["velocity_w_m_s"] == [1, 0, 0]
     imu = on["sensors"]["imu"]
     assert imu["accelerometer"]["noise_density"] > 0
     assert imu["gyroscope"]["noise_density"] == 0
@@ -98,18 +101,14 @@ def test_each_grid_point_resolves_from_original_values_and_master_masks_subswitc
     assert tree == load_yaml_tree(EXPERIMENT_CONFIG)
 
 
-def test_actuator_sampling_can_be_switched_separately_from_motor_lag():
-    cfg = load_config(EXPERIMENT_CONFIG, ["vehicle.motor_model_enabled=true"])
-    fixed = cfg["vehicle"]["thrusters"]
-    assert cfg["vehicle"]["motor_model_enabled"]
+def test_thrust_coefficient_sampling_remains_independent():
+    fixed = load_config(EXPERIMENT_CONFIG)["vehicle"]["thrusters"]
     assert fixed["thrust_const_range"] == pytest.approx([0.00001376312] * 2)
-    assert fixed["tau_inc_range"] == [0.08] * 2
+    assert "tau_inc_range" not in fixed
     cfg = load_config(EXPERIMENT_CONFIG, [MASTER, "uncertainty.actuator.thrust_coefficient=true"])
-    assert not cfg["vehicle"]["motor_model_enabled"]
     assert (
         cfg["vehicle"]["thrusters"]["thrust_const_range"] == load_config()["vehicle"]["thrusters"]["thrust_const_range"]
     )
-    assert cfg["vehicle"]["thrusters"]["tau_inc_range"] == [0.08] * 2
 
 
 def test_seed_override_does_not_affect_other_domains():
@@ -123,6 +122,11 @@ def test_seed_override_does_not_affect_other_domains():
 @pytest.mark.parametrize(
     "override",
     [
+        "vehicle.motor_model_enabled=true",
+        "vehicle.thrusters.tau_inc_range=[0.1,0.2]",
+        "uncertainty.actuator.motor_time_constant=true",
+        "uncertainty.environment.ou_force=true",
+        "uncertainty.environment.rotor_wind=true",
         "uncertainty.model.mas=true",
         "uncertainty.enabled=42",
         "uncertainty.sensors.gps=null",
@@ -139,10 +143,8 @@ def test_invalid_overrides_rejected_before_flight(override):
         load_config(EXPERIMENT_CONFIG, [override])
 
 
-def test_reenabling_original_error_sources_reproduces_the_v5_parameters():
+def test_reenabling_retained_error_sources_matches_task_parameters():
     requested = [
-        "environment.ou_force",
-        "environment.ou_torque",
         "sensors.accelerometer",
         "sensors.gyroscope",
         "sensors.magnetometer",
@@ -152,7 +154,6 @@ def test_reenabling_original_error_sources_reproduces_the_v5_parameters():
         "sensors.vibration",
         "sensors.measurement_delay",
         "actuator.thrust_coefficient",
-        "actuator.motor_time_constant",
     ]
     restored = load_config(
         EXPERIMENT_CONFIG.with_name("helix.yaml"), [MASTER, *(f"uncertainty.{key}=true" for key in requested)]

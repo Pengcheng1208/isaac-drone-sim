@@ -279,9 +279,16 @@ _DISTURBANCE_FIGURES = (
     (
         "wind_drag.png",
         "force_wind_drag_b_{c}_n",
-        ("Rotor-disk in-plane wind drag at CoM (body frame)", "N", 0.2, _AXES, "force_wind_drag_b_{c}_n", None, None),
-        {"actual_label": "In-plane drag"},
+        ("Wind drag force (body frame)", "N", 0.2, _AXES, "force_wind_drag_b_{c}_n", None, None),
+        {"actual_label": "Drag"},
     ),
+    (
+        "wind_torque.png",
+        "torque_wind_drag_b_{c}_nm",
+        ("Aerodynamic moment about CoM (body frame)", "N m", 0.01, _AXES, "torque_wind_drag_b_{c}_nm", None, None),
+        {"actual_label": "Moment"},
+    ),
+    # Retain plotting of historical logs with directly injected loads.
     (
         "ou_force.png",
         "force_ou_w_{c}_n",

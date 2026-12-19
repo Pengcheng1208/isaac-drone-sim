@@ -1,6 +1,6 @@
 # Experiment Configuration and Extension (schema_version 2)
 
-For the Version6 defaults and per-parameter switches, see [experiments.md](experiments.md). The examples below use the Version5-compatible configuration files. See [batch.md](batch.md) for resume and manifest details.
+For the Version6 defaults and per-parameter switches, see [experiments.md](experiments.md). The examples below use the current task and experiment files. See [batch.md](batch.md) for resume and manifest details.
 
 An experiment consists of one YAML file (which can inherit from one or more parents) and optional command-line overrides. All configs are strictly validated before the flight: unknown fields, duplicate keys, NaN/Inf, wrong vector lengths, and a boolean written where a number is expected all raise an error, and default values are not substituted automatically.
 
@@ -11,7 +11,7 @@ An experiment consists of one YAML file (which can inherit from one or more pare
 | `configs/03_tasks/arl_robot_1.yaml` | Base config: simulation, vehicle, thrusters, scene, logging, recording, default geometric controller, hover in place from an airborne initial state (hold) |
 | `configs/03_tasks/helix.yaml` | Inherits the base config: ground takeoff from zero rotor speed + minimum-time helix, completion criterion |
 | `configs/03_tasks/helix_moderate.yaml` | Inherits helix: a slower version with the same geometry and a fixed duration (peak about 3.3 m/s), which leaves margin for feedback |
-| `configs/03_tasks/helix_rotor_wind.yaml` | Inherits helix: turns off the center-of-mass OU force and applies a world-frame wind field to the rotors instead (an OU example that is random only along the x axis; the coefficients are nominal values with their sources noted) |
+| `configs/04_experiments/helix_wind.yaml` | Fixed-duration helix with wind-driven body drag and explicitly uncalibrated example parameters |
 
 A child file inherits from a parent file with `extends: <relative path>` and only needs to write the differences:
 
@@ -41,13 +41,13 @@ The full config after overrides is written to `config.json` in the run directory
 |---|---|
 | `simulation` | Physics step `dt`, control decimation, render interval, device, gravity, random seed, duration, native SimulationCfg overrides |
 | `recording` | Optional multi-view video (isaaclab backend only) |
-| `vehicle` | Asset, rotor directions and their source, rotor inertia `rotor_inertia_kg_m2` (gyroscopic torque; default null, off), motor response model switch `motor_model_enabled` (default false: the rotor speed equals the command within the same step, with no response delay; true: native first-order lag using `tau_inc_range`/`tau_dec_range`), thruster parameters, initial state, `launch` (ground takeoff, ground clearance, spin-up duration `spin_up_s`), native/USD overrides |
+| `vehicle` | Asset, rotor geometry, directions, optional gyroscopic inertia, thrust bounds, thrust coefficients, reaction torque ratio, launch and initial conditions |
 | `limits` | Flight envelope **shared** by the controller and the trajectory planner: `max_tilt_rad`, `max_yaw_rate_rad_s`, `max_acceleration_m_s2` |
 | `controller` | `kind` + the parameters of that controller (see Section 4) |
 | `allocation` | Weights and regularization of the bounded weighted allocation |
 | `trajectory` | `kind` + the parameters of that trajectory (see Section 5) |
 | `completion` | Completion criterion for hovering at the end point; `null` means no criterion (the run succeeds once all steps finish) |
-| `effects` | Constant external force/torque, `ou_wrench` random disturbance (force in the world frame, torque in the body frame; mean + per-axis standard deviation + correlation time), wind field `wind`, wind acting on the rotors `rotor_wind`, aerodynamic drag. `ou_wrench` is on by default (force mean [1,0,0] N, standard deviation 0.5 N on each axis, τ=1 s; in `helix.yaml` it takes effect from 2 s, when spin-up ends), and the others are off by default. The wind field and wind acting on the rotors are described below |
+| `effects` | Wind velocity and drag coefficients for the single aerodynamic load |
 | `model_mismatch` | Ratio of the plant's actual value to the controller's nominal value: `mass_ratio`, `inertia_ratio`, `thrust_coefficient_ratio`, `reaction_torque_ratio`; all 1 means no mismatch, and the default is all 1 (off) |
 | `scene` / `logging` | Ground and lighting; log directory, the experiment name `run_name` used in the run directory name (`null` = the YAML file name), logging interval, flush interval |
 | `sensors` (optional) | IMU, magnetometer, barometer, and GPS readings synthesized from ground truth, with their error models (see below); when omitted, the default section in `configs/03_tasks/arl_robot_1.yaml` is used (all on). Turning sensors on or off does not change the flight result |
@@ -55,9 +55,9 @@ The full config after overrides is written to `config.json` in the run directory
 
 `vehicle.launch.spin_up_s`: during spin-up, the reference stays at the start point and the motor command is multiplied by a smooth 0→1 envelope, and the trajectory starts only when spin-up ends. For ground takeoff this value must be > 0. For ground takeoff, the trajectory is anchored to the backend ground truth (the physical placement position); for an airborne start, it is anchored to the state the controller sees (which can be the estimator output).
 
-### Wind field and wind acting on the rotors (`effects.wind`, `effects.rotor_wind`)
+### Wind and airframe drag
 
-`wind` generates the wind velocity in the world frame (in m/s, describing the direction the air moves toward). `rotor_wind` then splits this wind velocity into two parts in the body frame and applies them to the vehicle. Both are off by default.
+The V6 experiment switches `uncertainty.enabled` and `uncertainty.environment.wind` jointly enable the entire path. Task files without the experiment switches use `effects.wind.enabled` directly. Wind is specified in world coordinates in m/s.
 
 The wind field is the sum of the mean wind `velocity_w_m_s`, the gusts `gusts`, and the OU turbulence `turbulence`. A linear gradient `spatial_gradient_per_s` can also be added:
 
@@ -67,25 +67,11 @@ The wind field is the sum of the mean wind `velocity_w_m_s`, the gusts `gusts`, 
   - `direction`: a single OU process is used along `direction_w` (normalized automatically), and `time_constant_s` and `stationary_std_w_m_s` each take 1 number. `[1, 0, 0]`, `[0, 1, 0]`, and `[0, 0, 1]` mean a single axis, and `[1, 1, 0]` means 45° in the horizontal plane.
 - **Gusts** `gusts`: each item needs `start_time_s`, `duration_s`, `delta_velocity_w_m_s`, and `shape`. `one_minus_cosine` (default) rises smoothly and then falls back. `step` appears instantly at `start_time_s` and disappears instantly when the duration ends, and `duration_s: null` means it lasts until the end.
 
-When wind acts on the rotors (`rotor_wind`, which requires `wind.enabled` to be on first), it is split into two parts in the body frame, and each part has its own switch:
-
-- **Along the rotor axis** (`axial`): the wind at each rotor is rotated into the body frame and its component along the rotor axis `u_axial,i` is taken (updraft is positive). It is converted into an equivalent rotor speed offset `δΩ_i = c/2 · Ω_hover,i · u_axial,i`, which is added after the motor model: thrust and reaction torque are computed from `k_f·(Ω_i + δΩ_i)²`, and the motor state itself does not change. `c` is `thrust_gain_per_m_s`, the fractional change in thrust per rotor for each 1 m/s of axial wind at hover, and BEMT linearization gives `c = κ / v_h`. `Ω_hover,i` is the speed of rotor i when the four rotors share the weight equally. The offset does not depend on the current rotor speed, so the thrust change is proportional to rotor speed, not to thrust.
-- **In the rotor disk plane** (`inplane_drag`): rotor speed cannot produce a horizontal force, so this part is applied at the center of mass as a drag `k · u_inplane` in the direction of the wind. `k` is `drag_n_per_m_s`.
-- Only the wind itself is included, not the relative airflow from the vehicle's own motion, so the result in still air is exactly the same as with wind turned off. The linear model is reliable up to a total wind speed of about 3 m/s (about half of the hover downwash velocity).
-- The coefficients have no default values. They must be filled in and their sources noted. `configs/03_tasks/helix_rotor_wind.yaml` gives nominal values and how they were derived.
-
-The old center-of-mass OU force `ou_wrench` is kept unchanged and can be used as a control group.
+Supply a dissipative 3×3 linear drag matrix (kg/s), a nonnegative quadratic vector (kg/m), a dissipative 3×3 angular damping matrix (N m s) and the pressure centre relative to the CoM (m). See `configs/02_modules/environment/wind_demo.yaml` for uncalibrated examples. The physics backend receives the load once. The commands below change only the turbulence direction and the gust schedule.
 
 ```bash
-# Wind that is random only along the z axis; everything else as in helix_rotor_wind.yaml
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix_rotor_wind.yaml \
-    --set 'effects.wind.turbulence.direction_w=[0,0,1]'
-# Sweep the wind speed standard deviation and the seed along the same direction
-python -m isaac_drone sweep --config configs/03_tasks/helix_rotor_wind.yaml \
-    --grid 'effects.wind.turbulence.stationary_std_w_m_s=[0.5,1.0,1.5,2.0]' --grid 'simulation.seed=[0,1,2,3,4]'
-# A 2 m/s downdraft that appears suddenly at 6 s and lasts 2 s
-python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_tasks/helix_rotor_wind.yaml \
-    --set 'effects.wind.gusts=[{start_time_s: 6.0, duration_s: 2.0, delta_velocity_w_m_s: [0, 0, -2], shape: step}]'
+python -m isaac_drone run --visualizer none --config configs/04_experiments/helix_wind.yaml --set 'effects.wind.turbulence.direction_w=[0,0,1]'
+python -m isaac_drone run --visualizer none --config configs/04_experiments/helix_wind.yaml --set 'effects.wind.gusts=[{start_time_s: 6.0, duration_s: 2.0, delta_velocity_w_m_s: [0,0,-2], shape: step}]'
 ```
 
 ### Sensors and state estimation (`sensors`, `estimation`)
@@ -136,7 +122,7 @@ The position-loop PID in `helix.yaml` (kp `[20, 20, 16]`, kd `[9, 9, 7]`, ki `[2
 
 ## 5. Trajectory
 
-A trajectory is made of several **geometric segments**. Each segment is traversed with a rest-to-rest time law, and at the end the vehicle hovers at the end point indefinitely (phase name `hold`). When the duration is a number, a ninth-degree polynomial (C4) is used; when it is `null`, the minimum time of an "accelerate-cruise-decelerate" profile is planned from the actual mass, inertia, allocation matrix, thrust limits, and motor lag (this requires `thrust_utilization`). All segments go through nominal feasibility screening before the flight (thrust, tilt, yaw rate, acceleration).
+A trajectory is made of several **geometric segments**. Each segment is traversed with a rest-to-rest time law, and at the end the vehicle hovers at the end point indefinitely (phase name `hold`). When the duration is a number, a ninth-degree polynomial (C4) is used; when it is `null`, the minimum time of an "accelerate-cruise-decelerate" profile is planned from the actual mass, inertia, allocation matrix and thrust limits (this requires `thrust_utilization`). All segments go through nominal feasibility screening before the flight (thrust, tilt, yaw rate, acceleration).
 
 ### `hold`
 
@@ -180,8 +166,8 @@ Robustness experiments follow the approach of Kidambi (IEEE Access 2025) and swe
 
 ```bash
 python -m isaac_drone sweep --config configs/03_tasks/helix_moderate.yaml --grid model_mismatch.mass_ratio=[0.75,0.9,1.0,1.15,1.3]
-python -m isaac_drone sweep --config configs/03_tasks/helix_moderate.yaml --set effects.ou_wrench.enabled=true \
-    --grid effects.ou_wrench.force_std_w_n=[[0.5,0,0],[1,0,0],[2,0,0]] --grid simulation.seed=[0,1,2,3,4]
+python -m isaac_drone sweep --config configs/04_experiments/helix_wind.yaml \
+    --grid 'effects.wind.turbulence.stationary_std_w_m_s=[0,0.5,1]' --grid 'seeds.environment=[0,1,2,3,4]'
 ```
 
 ```bash

@@ -21,8 +21,8 @@ SWITCHES = {
         "bias_drift",
         "measurement_delay",
     },
-    "environment": {"ou_force", "ou_torque", "wind", "aerodynamic", "rotor_wind", "disturbances"},
-    "actuator": {"thrust_coefficient", "motor_time_constant"},
+    "environment": {"wind"},
+    "actuator": {"thrust_coefficient"},
 }
 
 
@@ -65,13 +65,8 @@ def apply_switches(config: dict) -> None:
     if "thrust_coefficient" not in actuator:
         low, high = thrusters["thrust_const_range"]
         thrusters["thrust_const_range"] = [(low + high) / 2] * 2
-    if "motor_time_constant" not in actuator:
-        # The V5 planner already uses the slowest response, even when motor lag is disabled.
-        for key in ("tau_inc_range", "tau_dec_range"):
-            thrusters[key] = [max(thrusters[key])] * 2
-
     _select_sensors(config["sensors"], selected("sensors"))
-    _select_effects(config["effects"], selected("environment"))
+    config["effects"]["wind"]["enabled"] = "wind" in selected("environment")
 
 
 def _select_sensors(sensors: dict, selected: set[str]) -> None:
@@ -109,19 +104,3 @@ def _select_sensors(sensors: dict, selected: set[str]) -> None:
     if "measurement_delay" not in selected:
         for name in ("imu", "magnetometer", "barometer", "gps"):
             sensors[name]["delay_s"] = 0.0
-
-
-def _select_effects(effects: dict, selected: set[str]) -> None:
-    ou = effects["ou_wrench"]
-    ou["enabled"] = "ou_force" in selected or "ou_torque" in selected
-    if "ou_force" not in selected:
-        ou.update(force_mean_w_n=[0.0] * 3, force_std_w_n=[0.0] * 3)
-    if "ou_torque" not in selected:
-        ou.update(torque_mean_b_nm=[0.0] * 3, torque_std_b_nm=[0.0] * 3)
-    for name in ("wind", "aerodynamic", "rotor_wind"):
-        if name in effects:
-            effects[name]["enabled"] = name in selected
-        elif name in selected:
-            raise ConfigurationError(f"uncertainty.environment.{name} requires effects.{name}")
-    if "disturbances" not in selected:
-        effects["disturbances"] = []

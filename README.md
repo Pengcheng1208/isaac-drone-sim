@@ -15,7 +15,7 @@ python -m isaac_drone runs
 python analyze.py
 ```
 
-无界面运行会启动独立的 Isaac Sim 进程，仍会使用 GPU。省略 `--config` 默认定点悬停。新入口 `configs/04_experiments/` 默认关闭不确定性，采集传感器数据，使用真值反馈。复现旧实验时显式选择 `configs/03_tasks/helix.yaml` 等旧入口，沿用旧版随机采样与扰动配置。
+无界面运行会启动独立的 Isaac Sim 进程，仍会使用 GPU。省略 `--config` 默认定点悬停。新入口 `configs/04_experiments/` 默认关闭不确定性，采集传感器数据，使用真值反馈。[带风螺旋示例](configs/04_experiments/helix_wind.yaml)通过风速和机身相对运动计算气动力。转速指令在当前物理步限幅生效。详见[环境实验说明](docs/experiments.md)。
 
 ## 批量和数据
 

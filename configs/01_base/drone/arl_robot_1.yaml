@@ -15,17 +15,11 @@ vehicle:
   rotor_directions: [-1, 1, 1, -1]
   rotor_direction_source: simulation_diagonal_pairs
   rotor_inertia_kg_m2: null         # 桨+电机转子极转动惯量 J_r，陀螺力矩 ω×(J_r e3 Σσ_iΩ_i)；默认 null 关闭。开启可填 3.5e-5（按 8 英寸桨估算的量级值，未实测）
-  motor_model_enabled: false        # 电机一阶响应模型（下面的 tau_inc/tau_dec 转速滞后）；默认 false 停用：每个物理步转速直接等于指令，无响应延迟。true 恢复原生电机动态
   thrusters:
     thruster_names_expr: [back_left_prop, back_right_prop, front_left_prop, front_right_prop]
     thrust_range: [0.1, 10.0]       # 每桨 [N]，保留原模型的非零下限
     thrust_const_range: [0.00000926312, 0.00001826312]  # N/(rps²)，reset 时采样
-    tau_inc_range: [0.05, 0.08]    # 加速 [s]；电机滞后只在 motor_model_enabled: true 时生效，最短时间规划始终按它留余量
-    tau_dec_range: [0.005, 0.005]  # 减速 [s]；同上
     torque_to_thrust_ratio: 0.07   # [m]，反扭矩/推力
-    max_thrust_rate: 100000.0      # 保留上游字段名；源码实际限制 rps 的变化率，见文档
-    use_discrete_approximation: true
-    integration_scheme: rk4
   initial_state:
     pos: [0.0, 0.0, 1.0]          # 根链接原点；非质心位置 [m]
     quaternion_wxyz: [1.0, 0.0, 0.0, 0.0]  # 接入层转换成当前 Isaac Lab 的 xyzw

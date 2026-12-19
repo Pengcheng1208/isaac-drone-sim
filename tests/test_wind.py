@@ -1,37 +1,24 @@
-"""Wind field modes, instant start, step gusts and wind on the rotors, with synthetic fixtures only."""
+"""Wind field modes, instant start, step gusts, with synthetic fixtures only."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from isaac_drone.a_infrastructure.common.types import VehicleState
 from isaac_drone.d_simulation.environment import (
     Gust,
-    OUWrench,
-    RotorGeometry,
-    RotorWind,
     UniformGustWind,
     build_effects,
 )
 
-DISABLED = {
-    "wind": {"enabled": False},
-    "aerodynamic": {"enabled": False},
-    "disturbances": [],
-    "ou_wrench": {"enabled": False},
+BASE = {
+    "aerodynamic": {
+        "linear_drag_b_kg_s": np.eye(3),
+        "quadratic_drag_b_kg_m": [0, 0, 0],
+        "angular_linear_drag_b_nm_s": np.zeros((3, 3)),
+        "center_of_pressure_b_m": [0, 0, 0],
+    }
 }
-ROTOR_WIND = {
-    "enabled": True,
-    "axial": {"enabled": True, "thrust_gain_per_m_s": 0.05},
-    "inplane_drag": {"enabled": True, "drag_n_per_m_s": 0.5},
-}
-HOVER_RPS = np.array([400.0, 420.0, 440.0, 460.0])
-TILT_30_ABOUT_Y = (np.cos(np.pi / 12), 0.0, np.sin(np.pi / 12), 0.0)  # thrust axis tilted 30 deg toward +x
-
-
-def state(*, time=0.0, quat=(1, 0, 0, 0)):
-    return VehicleState(time, np.zeros(3), np.array(quat), np.zeros(3), np.zeros(3))
 
 
 def samples(flow, steps, dt=0.005):
@@ -62,11 +49,6 @@ def wind_config(**overrides):
     }
     config.update(overrides)
     return config
-
-
-def geometry():
-    positions = [(-0.1, 0.1, 0.0), (-0.1, -0.1, 0.0), (0.1, 0.1, 0.0), (0.1, -0.1, 0.0)]
-    return RotorGeometry(positions, np.zeros(3), np.tile([0.0, 0.0, 1.0], (4, 1)), HOVER_RPS)
 
 
 class TestWindField:
@@ -144,7 +126,7 @@ class TestWindField:
             "time_constant_s": 1.0,
             "stationary_std_w_m_s": 0.5,
         }
-        pipeline = build_effects({**DISABLED, "wind": wind_config(turbulence=direction, start_time_s=2.0)})
+        pipeline = build_effects({**BASE, "wind": wind_config(turbulence=direction, start_time_s=2.0)})
         np.testing.assert_allclose(pipeline.wind.direction_w, [0, 0, 1])
         assert pipeline.wind.start_s == 2.0
         axes = {
@@ -154,7 +136,7 @@ class TestWindField:
             "time_constant_s": [1, 1, 1],
             "stationary_std_w_m_s": [0.5, 0, 0],
         }
-        assert build_effects({**DISABLED, "wind": wind_config(turbulence=axes)}).wind.direction_w is None
+        assert build_effects({**BASE, "wind": wind_config(turbulence=axes)}).wind.direction_w is None
         for bad in (
             {**direction, "stationary_std_w_m_s": [0.5, 0.5, 0.5]},
             {**direction, "direction_w": [0, 0, 0]},
@@ -163,104 +145,13 @@ class TestWindField:
             {**axes, "mode": "diagonal"},
         ):
             with pytest.raises(ValueError):
-                build_effects({**DISABLED, "wind": wind_config(turbulence=bad)})
+                build_effects({**BASE, "wind": wind_config(turbulence=bad)})
         gust = {"start_time_s": 1.0, "delta_velocity_w_m_s": [0, 0, -2], "shape": "step"}
         with pytest.raises(ValueError, match="explicit duration_s"):
-            build_effects({**DISABLED, "wind": wind_config(gusts=[gust])})
-        lasting = build_effects({**DISABLED, "wind": wind_config(gusts=[{**gust, "duration_s": None}])})
+            build_effects({**BASE, "wind": wind_config(gusts=[gust])})
+        lasting = build_effects({**BASE, "wind": wind_config(gusts=[{**gust, "duration_s": None}])})
         assert lasting.wind.gusts[0].duration_s is None
         with pytest.raises(ValueError, match="shape"):
-            build_effects({**DISABLED, "wind": wind_config(gusts=[{**gust, "duration_s": 1.0, "shape": "square"}])})
+            build_effects({**BASE, "wind": wind_config(gusts=[{**gust, "duration_s": 1.0, "shape": "square"}])})
         with pytest.raises(ValueError, match="end_time_s"):
-            build_effects({**DISABLED, "wind": wind_config(start_time_s=2.0, end_time_s=1.0)})
-
-
-class TestRotorWind:
-    def test_axial_offsets_scale_with_hover_speed_and_the_wind_along_the_rotor_axis(self):
-        model = RotorWind(axial_thrust_gain_per_m_s=0.05)
-        model.bind_rotor_geometry(geometry())
-        offsets = model.rotor_speed_offsets(state(), UniformGustWind((0, 0, 2)))
-        np.testing.assert_allclose(offsets, 0.5 * 0.05 * HOVER_RPS * 2)
-        # Tilted 30 deg toward +x: half of a 2 m/s horizontal wind passes through the disks.
-        offsets = model.rotor_speed_offsets(state(quat=TILT_30_ABOUT_Y), UniformGustWind((2, 0, 0)))
-        np.testing.assert_allclose(offsets, 0.5 * 0.05 * HOVER_RPS * 1.0, rtol=1e-12)
-        np.testing.assert_allclose(model.diagnostics()["rotor_axial_wind_m_s"], 1.0)
-
-    def test_drag_lies_in_the_disk_plane_along_the_wind(self):
-        model = RotorWind(inplane_drag_n_per_m_s=0.5)
-        result = model.evaluate(state(), 0.005, UniformGustWind((2, 0, 1)))
-        np.testing.assert_allclose(result.force_b, [1, 0, 0])
-        np.testing.assert_array_equal(result.torque_b, 0)
-        tilted = model.evaluate(state(quat=TILT_30_ABOUT_Y), 0.005, UniformGustWind((2, 0, 0)))
-        np.testing.assert_allclose(tilted.force_b, [0.5 * 2 * np.cos(np.pi / 6), 0, 0], atol=1e-12)
-        assert model.rotor_speed_offsets(state(), UniformGustWind((0, 0, 1))) is None  # axial channel off
-
-    def test_still_air_unbound_geometry_and_bad_coefficients(self):
-        model = RotorWind(axial_thrust_gain_per_m_s=0.05, inplane_drag_n_per_m_s=0.5)
-        with pytest.raises(RuntimeError, match="bind"):
-            model.rotor_speed_offsets(state(), UniformGustWind((0, 0, 1)))
-        model.bind_rotor_geometry(geometry())
-        still = UniformGustWind((0, 0, 0))
-        np.testing.assert_array_equal(model.evaluate(state(), 0.005, still).vector, 0)
-        np.testing.assert_array_equal(model.rotor_speed_offsets(state(), still), 0)
-        with pytest.raises(ValueError, match="at least one channel"):
-            RotorWind()
-        with pytest.raises(ValueError, match="nonnegative"):
-            RotorWind(inplane_drag_n_per_m_s=-1)
-        with pytest.raises(ValueError, match="explicit WindField"):
-            model.evaluate(state(), 0.005)
-
-    def test_pipeline_wires_rotor_wind_after_the_other_effects(self):
-        ou = {
-            "enabled": True,
-            "force_mean_w_n": [0, 0, 0],
-            "force_std_w_n": [1, 1, 1],
-            "force_time_constant_s": 1.0,
-            "torque_mean_b_nm": [0, 0, 0],
-            "torque_std_b_nm": [0, 0, 0],
-            "torque_time_constant_s": 1.0,
-            "start_time_s": 0.0,
-            "end_time_s": None,
-        }
-        updraft = wind_config(velocity_w_m_s=[0, 0, 1])
-        with_rotor = build_effects({**DISABLED, "wind": updraft, "ou_wrench": ou, "rotor_wind": ROTOR_WIND})
-        without = build_effects({**DISABLED, "wind": updraft, "ou_wrench": ou})
-        assert isinstance(with_rotor.effects[0], OUWrench) and isinstance(with_rotor.effects[-1], RotorWind)
-        assert with_rotor.needs_rotor_geometry and not without.needs_rotor_geometry
-        with_rotor.bind_rotor_geometry(geometry())
-        for pipeline in (with_rotor, without):
-            pipeline.reset(4)
-            pipeline.evaluate(state(), 0.005)
-        # Appending rotor wind last leaves the OU force's random stream unchanged.
-        np.testing.assert_array_equal(
-            with_rotor.diagnostics(state())["force_ou_w_n"], without.diagnostics(state())["force_ou_w_n"]
-        )
-        offsets = with_rotor.rotor_speed_offsets(state())
-        np.testing.assert_allclose(offsets, 0.5 * 0.05 * HOVER_RPS)
-        assert without.rotor_speed_offsets(state()) is None
-        diagnostics = with_rotor.diagnostics(state())
-        np.testing.assert_allclose(diagnostics["wind_w_m_s"], [0, 0, 1])
-        np.testing.assert_allclose(diagnostics["wind_mean_w_m_s"], [0, 0, 1])
-        np.testing.assert_allclose(diagnostics["rotor_speed_offset_rps"], offsets)
-        np.testing.assert_allclose(diagnostics["force_wind_drag_b_n"], 0)
-        with_rotor.reset(4)
-        with pytest.raises(ValueError, match="evaluate"):
-            with_rotor.rotor_speed_offsets(state())
-
-    def test_rotor_wind_config_needs_wind_and_an_enabled_channel(self):
-        updraft = wind_config(velocity_w_m_s=[0, 0, 1])
-        with pytest.raises(ValueError, match="requires an enabled wind"):
-            build_effects({**DISABLED, "rotor_wind": ROTOR_WIND})
-        off = {
-            "enabled": True,
-            "axial": {"enabled": False, "thrust_gain_per_m_s": None},
-            "inplane_drag": {"enabled": False, "drag_n_per_m_s": None},
-        }
-        with pytest.raises(ValueError, match="at least one enabled channel"):
-            build_effects({**DISABLED, "wind": updraft, "rotor_wind": off})
-        missing = {**ROTOR_WIND, "axial": {"enabled": True, "thrust_gain_per_m_s": None}}
-        with pytest.raises(ValueError, match="thrust_gain_per_m_s"):
-            build_effects({**DISABLED, "wind": updraft, "rotor_wind": missing})
-        with pytest.raises(ValueError, match="unsupported keys"):
-            build_effects({**DISABLED, "wind": updraft, "rotor_wind": {**ROTOR_WIND, "gain": 1}})
-        assert build_effects({**DISABLED, "rotor_wind": {**ROTOR_WIND, "enabled": False}}).effects == ()
+            build_effects({**BASE, "wind": wind_config(start_time_s=2.0, end_time_s=1.0)})

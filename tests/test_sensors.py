@@ -357,7 +357,7 @@ def test_disabled_sensor_sections_are_still_validated():
 
 
 def test_hovering_synthetic_plant_reads_plus_g_with_a_quiet_imu():
-    config = load_config(overrides=["effects.ou_wrench.enabled=false", "simulation.duration_s=2.0"])
+    config = load_config(overrides=["effects.wind.enabled=false", "simulation.duration_s=2.0"])
     config["sensors"] = quiet_sensor_config()
     plant = SyntheticBackend(config)
     loop = MotionControlLoop(config, plant)

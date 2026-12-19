@@ -1,6 +1,6 @@
 """Physics-rate orchestration of trajectory, control, motor commands and effects.
 
-The simulator owns rigid-body integration; the backend advances motor dynamics.
+The simulator integrates the rigid body with instantaneous rotor commands.
 This module never teleports the vehicle to a commanded position. One prepare/finish
 pair brackets one external sim.step() followed by robot.update(dt).
 """
@@ -23,9 +23,8 @@ from isaac_drone.c_flight_control.l1_trajectory.feasibility import validate_traj
 from isaac_drone.c_flight_control.l1_trajectory.min_time import plan_minimum_time
 from isaac_drone.c_flight_control.l1_trajectory.timing import smooth_start
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult, BoundedAllocator
-from isaac_drone.d_simulation.environment import RotorGeometry, build_effects
-from isaac_drone.d_simulation.vehicle.motor import thrust_to_motor_speeds
-from isaac_drone.d_simulation.vehicle.parameters import nominal_mass, nominal_motor
+from isaac_drone.d_simulation.environment import build_effects
+from isaac_drone.d_simulation.vehicle.parameters import nominal_mass, nominal_motor, thrust_to_motor_speeds
 from isaac_drone.e_sensing.estimation import DEFAULT_ESTIMATION, build_state_provider, control_errors, estimation_errors
 from isaac_drone.e_sensing.sensors import DEFAULT_ATTITUDE_PAIRING, build_sensor_suite
 from isaac_drone.f_data.recording.measurements import build_basic_record
@@ -86,17 +85,6 @@ class MotionControlLoop:
             return f"estimate:{self.estimator_kind}"
         return "simulation_truth"
 
-    def _rotor_geometry(self) -> RotorGeometry:
-        """The plant's actual rotor layout and equal-share hover speeds, for wind on the rotors."""
-        positions = getattr(self.backend, "rotor_positions_b", None)
-        if positions is None:
-            raise ValueError("effects.rotor_wind needs a backend that reports rotor_positions_b")
-        truth = self.backend.mass_properties()
-        kf = finite_array(self.backend.motor_parameters()["sampled_kf"], (4,), "sampled kf")
-        weight_n = truth.mass_kg * abs(float(self.config["simulation"]["gravity"][2]))
-        axes = np.asarray(self.backend.allocation_matrix_b, dtype=float)[:3].T
-        return RotorGeometry(positions, truth.com_b, axes, np.sqrt(weight_n / 4.0 / kf))
-
     def _gyroscopic_torque(self, truth, current_rps) -> Wrench:
         if self.rotor_inertia is None:
             return Wrench.zero()
@@ -152,8 +140,6 @@ class MotionControlLoop:
         self._requested_wrench = Wrench.zero()
         self._requested_thrust = None
         self.effects.reset(seed_for(self.config, "environment"))
-        if getattr(self.effects, "needs_rotor_geometry", False):
-            self.effects.bind_rotor_geometry(self._rotor_geometry())
         # A ground launch anchors the reference at the physical placement (backend truth); an
         # airborne start anchors it at the state the controller observes (possibly an estimate).
         anchor = self.state_provider if self.controller_uses_estimate and not launch["from_ground"] else self.backend
@@ -186,15 +172,7 @@ class MotionControlLoop:
         )
         plan = None
         if self.trajectory.planned_phases:
-            # Motor lag uses the slowest time constant of the sampling range (+dt for the discrete mixing).
-            # Kept with vehicle.motor_model_enabled false too, so switching the motor model leaves the plan unchanged.
-            thrusters = self.config["vehicle"]["thrusters"]
-            lag = self.dt_s if thrusters["use_discrete_approximation"] else 0.0
-            plan = plan_minimum_time(
-                self.trajectory,
-                *vehicle,
-                motor_time_constants_s=(max(thrusters["tau_inc_range"]) + lag, max(thrusters["tau_dec_range"]) + lag),
-            )
+            plan = plan_minimum_time(self.trajectory, *vehicle)
         self.feasibility = {**validate_trajectory_feasibility(self.trajectory, *vehicle), "minimum_time_plan": plan}
         if self.mission is not None:
             end = self.trajectory.phase_boundaries_s[-1][0]
@@ -327,22 +305,17 @@ class MotionControlLoop:
         )
         return allocation, startup_fraction, target_rps, effective_thrust
 
-    def _apply_forces(self, truth, motor_parameters, target_rps):
+    def _apply_forces(self, truth, target_rps):
         """Disturbances act on the simulated vehicle even when feedback uses an estimate."""
         external = self.effects.evaluate(truth, self.dt_s)
-        offsets_method = getattr(self.effects, "rotor_speed_offsets", None)
-        offsets = None if offsets_method is None else offsets_method(truth)
         diagnostics_method = getattr(self.effects, "diagnostics", None)
         effects_diagnostics = {} if diagnostics_method is None else diagnostics_method(truth)
-        gyroscopic = self._gyroscopic_torque(truth, motor_parameters["current_rps"])
-        if offsets is None:
-            self.backend.apply_motor_speeds(target_rps, external + gyroscopic)
-        else:
-            self.backend.apply_motor_speeds(target_rps, external + gyroscopic, rotor_speed_offset_rps=offsets)
-        return external, gyroscopic, offsets, effects_diagnostics
+        gyroscopic = self._gyroscopic_torque(truth, target_rps)
+        self.backend.apply_motor_speeds(target_rps, external + gyroscopic)
+        return external, gyroscopic, effects_diagnostics
 
     def _prepare_step(self):
-        """Evaluate commands/effects at t[k], then apply one native motor step."""
+        """Evaluate commands/effects at t[k], then submit the current command."""
         truth = self.backend.read_state(self.time_s)
         self._pre_step_truth = deepcopy(truth)
         state = self.state_provider.read_state(self.time_s) if self.controller_uses_estimate else truth
@@ -350,7 +323,7 @@ class MotionControlLoop:
         phase = self.phase(self.time_s)
         motors = nominal_motor(self.backend.motor_parameters(), self.mismatch)
         allocation, startup_fraction, target_rps, effective_thrust = self._motor_command(motors, phase)
-        external, gyroscopic, offsets, effects_diagnostics = self._apply_forces(truth, motors, target_rps)
+        external, gyroscopic, effects_diagnostics = self._apply_forces(truth, target_rps)
         self._previous_thrust = effective_thrust.copy()
         self._pending = True
         self._record = {
@@ -374,7 +347,6 @@ class MotionControlLoop:
             "allocation_saturated": allocation.saturated,
             "external_wrench_b": external.vector,
             "gyroscopic_torque_b_nm": gyroscopic.torque_b,
-            "rotor_speed_offset_rps": offsets,
             "effects": effects_diagnostics,
         }
         return deepcopy(self._record)
@@ -427,7 +399,6 @@ class MotionControlLoop:
             desired_angular_velocity_d=self._interval_diagnostics.desired_angular_velocity_d,
             motor_command_rps=self._record["motor_command_rps"],
             effects=self._record["effects"],
-            rotor_speed_offset_rps=self._record["rotor_speed_offset_rps"],
         )
         self._pending = False
         return deepcopy(self._record)

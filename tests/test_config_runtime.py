@@ -260,13 +260,12 @@ class SpinningBackend(FakeBackend):
 
 def test_rotor_gyroscopic_torque_follows_signed_rotor_speeds():
     cfg = load_config()
-    cfg["effects"]["ou_wrench"]["enabled"] = False
     cfg["vehicle"]["rotor_inertia_kg_m2"] = 2e-5
     backend = SpinningBackend()
     loop = MotionControlLoop(cfg, backend)
     loop.reset()
     record = loop.prepare_step()
-    rps = backend.motor_parameters()["current_rps"]
+    rps = record["motor_command_rps"]
     spin = 2 * np.pi * float(np.array(cfg["vehicle"]["rotor_directions"]) @ rps)
     expected = np.cross([0.3, -0.2, 0.1], [0.0, 0.0, 2e-5 * spin])
     np.testing.assert_allclose(record["gyroscopic_torque_b_nm"], expected)

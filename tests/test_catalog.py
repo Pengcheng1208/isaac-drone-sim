@@ -17,11 +17,7 @@ from isaac_drone.f_data.evaluation.catalog import (
     settings_line,
 )
 
-IDEAL = ["effects.ou_wrench.enabled=false", "model_mismatch.mass_ratio=1.0"]
-PUSH = (
-    "effects.disturbances=[{enabled: true, model: constant_wrench, frame: world, force_n: [1.5, 0, 0], "
-    "torque_nm: [0, 0, 0], start_time_s: 10.0, end_time_s: null, application_point_b_m: null}]"
-)
+IDEAL = ["effects.wind.enabled=false", "model_mismatch.mass_ratio=1.0"]
 
 
 def fly(root, *overrides, config=DEFAULT_CONFIG, **options):
@@ -30,19 +26,13 @@ def fly(root, *overrides, config=DEFAULT_CONFIG, **options):
 
 
 def test_settings_line_lists_only_departures_from_an_ideal_plant():
-    assert settings_line(load_config(DEFAULT_CONFIG)) == "OU force (1,0,0)±0.5 N τ 1 s"
     assert settings_line(load_config(DEFAULT_CONFIG, overrides=IDEAL)) == "ideal (no disturbance, no model mismatch)"
-    lagged = load_config(DEFAULT_CONFIG, overrides=[*IDEAL, "vehicle.motor_model_enabled=true"])
-    assert settings_line(lagged) == "motor lag"
-    del lagged["vehicle"]["motor_model_enabled"]  # configs from before the switch always had motor lag
-    assert settings_line(lagged) == "motor lag"
+    historical = load_config(DEFAULT_CONFIG)
+    historical["vehicle"]["motor_model_enabled"] = True
+    assert settings_line(historical) == "motor lag"
     config = load_config(
         DEFAULT_CONFIG,
         overrides=[
-            "effects.ou_wrench.force_mean_w_n=[0, 0, 0]",
-            "effects.ou_wrench.force_std_w_n=[1, 1, 0]",
-            "effects.ou_wrench.torque_std_b_nm=[0.01, 0.01, 0.01]",
-            PUSH,
             "model_mismatch.mass_ratio=1.0",
             "model_mismatch.inertia_ratio=[1.1, 1.0, 1.0]",
             "model_mismatch.thrust_coefficient_ratio=0.9",
@@ -50,10 +40,7 @@ def test_settings_line_lists_only_departures_from_an_ideal_plant():
             "simulation.seed=3",
         ],
     )
-    assert settings_line(config) == (
-        "OU force 0±(1,1,0) N τ 1 s; OU torque 0±0.01 N·m τ 1 s; const force (1.5,0,0) N from 10 s; "
-        "inertia ×(1.1,1,1); thrust coeff ×0.9; gyro J_r 3.5e-05; seed 3"
-    )
+    assert settings_line(config) == ("inertia ×(1.1,1,1); thrust coeff ×0.9; gyro J_r 3.5e-05; seed 3")
     assert settings_line({"schema_version": 1, "effects": {}}) is None
 
 
@@ -64,11 +51,11 @@ def test_every_run_writes_a_card_with_command_settings_and_metrics(tmp_path):
     assert "| Config | helix |" in card and "| Backend | synthetic |" in card
     assert "| Controller / trajectory | geometric / helix |" in card
     assert "| Video | - |" in card
-    assert "| OU random force (world frame, at CoM) | mean (1, 0, 0) N, SD 0.5 N, τ 1 s, from 2 s to the end |" in card
+    assert "| Wind (world frame) | off |" in card and "OU random force" not in card
     mismatch = "mass ×1, inertia ×1, thrust coeff ×1, reaction torque ×1"
     assert f"| Model mismatch (plant / controller) | {mismatch} |" in card
     assert "| Rotor gyroscopic torque | off |" in card and "| Seed | 0 |" in card
-    assert "| Motor model (first-order rotor-speed lag) | off: rotor speed = command, no lag |" in card
+    assert "| Rotor speeds | instantaneous limited commands |" in card
     assert "## Metrics" in card and "| Position error RMS [m] |" in card
     assert "## Figures" not in card  # flown without figures
 
@@ -175,4 +162,4 @@ def test_figure_subtitle_names_the_run_and_its_physics_settings(tmp_path, monkey
     plots.plot_run(run)
     (run / "config.json").unlink()
     plots.plot_run(run)
-    assert subtitles == [f"{run.name}\nOU force (1,0,0)±0.5 N τ 1 s", run.name]
+    assert subtitles == [f"{run.name}\nideal (no disturbance, no model mismatch)", run.name]

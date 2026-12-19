@@ -2,12 +2,11 @@
 
 tests/data/golden_synthetic.npz holds the synthetic CPU plant flying the
 minimum-time helix config for 20 s and the hold config (airborne start at
-200 rps) for 5 s. It was first recorded at commit 7a458b4 and regenerated with
-``scripts/make_golden.py`` on 2026-10-21, when the geometric controller's
-position integral was switched on and the motor model off by default. The
-optional knobs (rotor gyroscopic torque, OU wrench, model mismatch, motor model)
-are pinned off (``NEUTRAL``). Rows are subsampled every ``<name>_stride``
-physics steps (row k = state after step stride*(k+1)). Refactors must reproduce
+200 rps) for 5 s. Regenerated with scripts/make_golden.py after removing
+the motor response allowance in minimum-time planning. Wind, rotor
+gyroscopic torque and model mismatch are disabled. Rows are subsampled every
+``<name>_stride`` physics steps (row k = state after step stride*(k+1)).
+Refactors must reproduce
 them to round-off; a deliberate change of flight behaviour must regenerate the
 file and say so in its commit.
 """
@@ -27,8 +26,7 @@ CONFIGS = {"helix": ROOT / "configs/03_tasks/helix.yaml", "hold": ROOT / "config
 TOLERANCE = {"rtol": 1e-9, "atol": 1e-9}
 NEUTRAL = [
     "vehicle.rotor_inertia_kg_m2=null",
-    "vehicle.motor_model_enabled=false",
-    "effects.ou_wrench.enabled=false",
+    "effects.wind.enabled=false",
     "model_mismatch={mass_ratio: 1.0, inertia_ratio: [1.0, 1.0, 1.0], "
     "thrust_coefficient_ratio: 1.0, reaction_torque_ratio: 1.0}",
 ]

@@ -8,19 +8,15 @@ import pytest
 from isaac_drone.a_infrastructure.common.types import VehicleState
 from isaac_drone.d_simulation.environment import (
     BodyDrag,
-    ConstantWrench,
     EffectsPipeline,
     Gust,
-    OUWrench,
     UniformGustWind,
     build_effects,
 )
 
 DISABLED = {
     "wind": {"enabled": False},
-    "aerodynamic": {"enabled": False},
-    "disturbances": [],
-    "ou_wrench": {"enabled": False},
+    "aerodynamic": {},
 }
 
 
@@ -39,19 +35,6 @@ def drag(*, linear=None, quadratic=(0, 0, 0), angular=None, point=(0, 0, 0)):
         angular_linear_drag_b_nm_s=np.zeros((3, 3)) if angular is None else angular,
         center_of_pressure_b_m=point,
     )
-
-
-def ou(**overrides):
-    values = dict(
-        force_mean_w_n=(0, 0, 0),
-        force_std_w_n=(0, 0, 0),
-        force_time_constant_s=1.0,
-        torque_mean_b_nm=(0, 0, 0),
-        torque_std_b_nm=(0, 0, 0),
-        torque_time_constant_s=1.0,
-    )
-    values.update(overrides)
-    return OUWrench(**values)
 
 
 class TestAerodynamics:
@@ -115,131 +98,48 @@ class TestAerodynamics:
             flow.advance(0.2, 0.1)
 
 
-class TestDisturbances:
-    def test_world_force_rotated_with_body_application_point(self):
-        half = np.sqrt(0.5)
-        effect = ConstantWrench(
-            force_n=[0, 2, 0],
-            torque_nm=[0, 0, 3],
-            frame="world",
-            application_point_b_m=[0, 1, 0],
-            start_time_s=1,
-            end_time_s=2,
-        )
-        result = effect.evaluate(state(time=1, quat=(half, 0, 0, half)), 0.01)
-        np.testing.assert_allclose(result.force_b, [2, 0, 0], atol=1e-12)
-        np.testing.assert_allclose(result.torque_b, [0, 0, 1], atol=1e-12)
-        np.testing.assert_array_equal(effect.evaluate(state(time=2), 0.01).vector, np.zeros(6))
-
-    def test_world_application_point_uses_world_com(self):
-        effect = ConstantWrench(
-            force_n=[0, 0, 4],
-            torque_nm=[0, 0, 0],
-            frame="world",
-            application_point_w_m=[11, 0, 0],
-            start_time_s=0,
-            end_time_s=None,
-        )
-        result = effect.evaluate(state(position=[10, 0, 0]), 0.01)
-        np.testing.assert_allclose(result.torque_b, [0, -4, 0])
-
-    def test_pipeline_sum_reset_and_time_validation(self):
-        effect = ConstantWrench(force_n=[1, 2, 3], torque_nm=[3, 2, 1], frame="body", start_time_s=0, end_time_s=None)
-        pipeline = EffectsPipeline([effect, effect])
-        np.testing.assert_allclose(pipeline.evaluate(state(), 0.01).vector, [2, 4, 6, 6, 4, 2])
-        with pytest.raises(ValueError, match="once"):
-            pipeline.evaluate(state(), 0.01)
-        pipeline.reset(12)
-        pipeline.evaluate(state(), 0.01)
-
-    def test_disabled_effects_and_missing_parameters(self):
-        values = {key: dict(value) if isinstance(value, dict) else list(value) for key, value in DISABLED.items()}
-        pipeline = build_effects(values)
-        assert pipeline.wind is None and pipeline.effects == ()
+class TestWindPipeline:
+    def test_missing_parameters_or_half_a_pipeline_are_rejected(self):
+        pipeline = build_effects(DISABLED)
+        assert pipeline.wind is None and pipeline.drag is None
         np.testing.assert_array_equal(pipeline.evaluate(state(), 0.01).vector, np.zeros(6))
-        values["aerodynamic"]["enabled"] = True
-        with pytest.raises(ValueError, match="explicit wind"):
-            build_effects(values)
-        values["aerodynamic"]["enabled"] = False
-        values["wind"] = {"enabled": True, "model": "uniform_gusts", "gusts": [], "turbulence": {"enabled": False}}
-        with pytest.raises(ValueError, match="velocity_w_m_s"):
-            build_effects(values)
+        with pytest.raises(ValueError, match="together"):
+            EffectsPipeline(wind())
+        with pytest.raises(ValueError, match="explicit linear_drag"):
+            build_effects(
+                {
+                    "wind": {
+                        "enabled": True,
+                        "model": "uniform_gusts",
+                        "gusts": [],
+                        "velocity_w_m_s": [0, 0, 0],
+                        "turbulence": {"enabled": False},
+                    },
+                    "aerodynamic": {},
+                }
+            )
+
+    def test_single_wind_load_and_repeatable_reset(self):
+        pipeline = EffectsPipeline(
+            UniformGustWind([2, 0, 0], turbulence_time_constant_s=[1, 1, 1], turbulence_std_w_m_s=[0.1, 0, 0]),
+            drag(point=(0, 0, 0.2)),
+        )
+        for _ in range(2):
+            pipeline.reset(11)
+            result = pipeline.evaluate(state(), 0.005)
+            speed = pipeline.diagnostics(state())["wind_w_m_s"][0]
+            np.testing.assert_allclose(result.vector, [speed, 0, 0, 0, 0.2 * speed, 0])
+            if _ == 0:
+                initial = result.vector
+            else:
+                np.testing.assert_array_equal(result.vector, initial)
+            with pytest.raises(ValueError, match="once"):
+                pipeline.evaluate(state(), 0.005)
 
     @pytest.mark.parametrize("bad_dt", [0, -1, float("nan"), float("inf"), True, None])
     def test_bad_step_rejected(self, bad_dt):
         with pytest.raises(ValueError):
             EffectsPipeline().evaluate(state(), bad_dt)
-
-
-class TestOUWrench:
-    def test_mean_only_is_world_force_and_body_torque(self):
-        half = np.sqrt(0.5)
-        effect = ou(force_mean_w_n=(2, 0, 0), torque_mean_b_nm=(0, 0, 3))
-        result = effect.evaluate(state(quat=(half, 0, 0, half)), 0.005)
-        np.testing.assert_allclose(result.force_b, [0, -2, 0], atol=1e-12)
-        np.testing.assert_allclose(result.torque_b, [0, 0, 3])
-
-    def test_stationary_statistics_and_correlation_time(self):
-        # 200k steps of 5 ms with tau = 50 ms: about 10k independent samples, tolerances are ~4 sigma.
-        dt, tau, std = 0.005, 0.05, np.array([1.0, 2.0, 0.0])
-        effect = ou(force_std_w_n=std, force_time_constant_s=tau, torque_std_b_nm=(0.5, 0.5, 0.5))
-        effect.reset(7)
-        samples = np.array([effect.evaluate(state(time=k * dt), dt).vector for k in range(200_000)])
-        force, torque = samples[:, :3], samples[:, 3:]
-        np.testing.assert_allclose(force.mean(axis=0), 0, atol=0.08)
-        np.testing.assert_allclose(force.std(axis=0), std, atol=0.06)
-        np.testing.assert_allclose(torque.std(axis=0), 0.5, atol=0.03)
-        lag = round(tau / dt)
-        correlation = np.corrcoef(force[:-lag, 0], force[lag:, 0])[0, 1]
-        assert correlation == pytest.approx(np.exp(-1), abs=0.04)
-
-    def test_seeded_reset_reproduces_and_window_gates_output(self):
-        effect = ou(force_std_w_n=(1, 1, 1), start_time_s=1.0, end_time_s=2.0)
-
-        def run():
-            effect.reset(3)
-            return np.array([effect.evaluate(state(time=t), 0.5).vector for t in (0.0, 0.5, 1.0, 1.5, 2.0)])
-
-        first, second = run(), run()
-        np.testing.assert_array_equal(first, second)
-        np.testing.assert_array_equal(first[[0, 1, 4]], 0)
-        assert np.all(first[[2, 3], :3] != 0)
-
-    def test_config_section_builds_and_validates(self):
-        values = {
-            **{key: dict(value) for key, value in DISABLED.items() if isinstance(value, dict)},
-            "disturbances": [],
-            "ou_wrench": {
-                "enabled": True,
-                "force_mean_w_n": [0, 0, -1],
-                "force_std_w_n": [0.5, 0.5, 0],
-                "force_time_constant_s": 0.5,
-                "torque_mean_b_nm": [0, 0, 0],
-                "torque_std_b_nm": [0, 0, 0],
-                "torque_time_constant_s": 1.0,
-                "start_time_s": 0.0,
-                "end_time_s": None,
-            },
-        }
-        pipeline = build_effects(values)
-        assert len(pipeline.effects) == 1 and isinstance(pipeline.effects[0], OUWrench)
-        for key, bad in [
-            ("force_std_w_n", [-1, 0, 0]),
-            ("torque_time_constant_s", 0),
-            ("end_time_s", 0.0),
-            ("force_mean_w_n", [True, 0, 0]),
-        ]:
-            broken = {**values, "ou_wrench": {**values["ou_wrench"], key: bad}}
-            with pytest.raises(ValueError):
-                build_effects(broken)
-        with pytest.raises(ValueError, match="unsupported keys"):
-            build_effects({**values, "ou_wrench": {**values["ou_wrench"], "force_stdev_w_n": [0, 0, 0]}})
-        values["ou_wrench"]["enabled"] = False
-        values["ou_wrench"]["force_std_w_n"] = None
-        assert build_effects(values).effects == ()
-        values["ou_wrench"]["enabled"] = True
-        with pytest.raises(ValueError, match="force_std_w_n"):
-            build_effects(values)
 
 
 def test_configuration_typos_are_not_silently_ignored():
@@ -263,6 +163,7 @@ def test_disabled_wind_still_checks_nested_schema_and_numeric_types(bad_wind):
         build_effects({**DISABLED, "wind": bad_wind})
 
 
-def test_disabled_disturbance_still_checks_optional_parameters():
-    with pytest.raises(ValueError):
-        build_effects({**DISABLED, "disturbances": [{"enabled": False, "force_n": [False, 0, 0]}]})
+@pytest.mark.parametrize("key", ["disturbances", "ou_wrench", "rotor_wind"])
+def test_retired_sources_are_rejected(key):
+    with pytest.raises(ValueError, match="unsupported keys"):
+        build_effects({**DISABLED, key: {}})

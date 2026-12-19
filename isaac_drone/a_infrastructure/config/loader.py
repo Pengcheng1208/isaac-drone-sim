@@ -35,7 +35,6 @@ _LEGACY_PATHS = {
     "experiments/helix.yaml": "04_experiments/helix.yaml",
     "helix.yaml": "03_tasks/helix.yaml",
     "helix_moderate.yaml": "03_tasks/helix_moderate.yaml",
-    "helix_rotor_wind.yaml": "03_tasks/helix_rotor_wind.yaml",
     "sensors/pixhawk.yaml": "02_modules/sensors/pixhawk.yaml",
     "simulation.yaml": "01_base/simulation.yaml",
     "trajectories/helix.yaml": "02_modules/trajectories/helix.yaml",

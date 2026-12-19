@@ -1,0 +1,15 @@
+# 用于验证风速到力和力矩的计算。下列系数是假设值，未经 ARL-Robot-1 标定。
+effects:
+  wind:
+    velocity_w_m_s: [0.0, 0.0, 0.0]
+    turbulence:
+      enabled: true
+      mode: direction
+      direction_w: [1.0, 0.0, 0.0]  # 世界 X 方向
+      time_constant_s: 1.0
+      stationary_std_w_m_s: 1.0
+  aerodynamic:
+    linear_drag_b_kg_s: [[0.2, 0, 0], [0, 0.2, 0], [0, 0, 0.2]]
+    quadratic_drag_b_kg_m: [0.0, 0.0, 0.0]
+    angular_linear_drag_b_nm_s: [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+    center_of_pressure_b_m: [0.0, 0.0, 0.02]  # 相对质心的示例偏置

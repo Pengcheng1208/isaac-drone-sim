@@ -21,7 +21,7 @@ from isaac_drone.a_infrastructure.config import (
 from isaac_drone.b_experiments.loop import MotionControlLoop
 from isaac_drone.e_sensing.estimation import ESTIMATORS, attitude_errors, build_state_provider, estimation_errors
 
-QUIET = ["effects.ou_wrench.enabled=false"]
+QUIET = ["effects.wind.enabled=false"]
 
 
 @pytest.fixture

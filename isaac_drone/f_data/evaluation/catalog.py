@@ -35,6 +35,7 @@ _FIGURES = (
     "wind",
     "rotor_wind",
     "wind_drag",
+    "wind_torque",
     "ou_force",
     "ou_torque",
     "sensors_accelerometer",
@@ -199,7 +200,7 @@ def settings_line(config: dict) -> str | None:
 
     E.g. ``OU force (1,0,0)±0.5 N τ 1 s; mass ×1.2``. The ideal plant has no
     disturbance, no model mismatch, no rotor gyroscopic torque, no motor lag and
-    seed 0. Configs from before the motor-model switch always had motor lag.
+    seed 0. Legacy runs may include an actuator lag setting or time constants.
     """
     if config.get("schema_version") != 2:
         return None
@@ -216,7 +217,7 @@ def settings_line(config: dict) -> str | None:
     wind = effects.get("wind") or {}
     if wind.get("enabled"):
         parts.append(_wind(wind, ","))
-    if (effects.get("aerodynamic") or {}).get("enabled"):
+    if (effects.get("aerodynamic") or {}).get("enabled", wind.get("enabled")):
         parts.append("drag")
     rotor = _rotor_wind(effects.get("rotor_wind") or {})
     if rotor:
@@ -230,7 +231,7 @@ def settings_line(config: dict) -> str | None:
     inertia = vehicle.get("rotor_inertia_kg_m2")
     if inertia:
         parts.append(f"gyro J_r {inertia:g}")
-    if vehicle.get("motor_model_enabled", True):
+    if vehicle.get("motor_model_enabled", "tau_inc_range" in vehicle.get("thrusters", {})):
         parts.append("motor lag")
     seed = (config.get("simulation") or {}).get("seed")
     if seed:
@@ -288,26 +289,30 @@ def _settings_rows(config: dict) -> list[tuple[str, str]]:
             else:
                 mean, std, unit, tau = values
                 rows.append((label, f"mean {mean} {unit}, SD {std} {unit}, τ {tau} s, {window}"))
-    else:
+    elif "ou_wrench" in effects:
         rows.append(("OU random force and torque", "off"))
     constants = [_constant(item, ", ") for item in effects.get("disturbances") or [] if item.get("enabled", True)]
-    rows.append(("Constant disturbances", "; ".join(constants) or "none"))
+    if "disturbances" in effects:
+        rows.append(("Constant disturbances", "; ".join(constants) or "none"))
     wind = effects.get("wind") or {}
     rows.append(("Wind (world frame)", _wind(wind, ", ") if wind.get("enabled") else "off"))
-    rows.append(("Aerodynamic drag", "on" if (effects.get("aerodynamic") or {}).get("enabled") else "off"))
     rows.append(
-        (
-            "Wind on the rotors (axial → rotor speed, in-plane → drag)",
-            _rotor_wind(effects.get("rotor_wind") or {}) or "off",
-        )
+        ("Aerodynamic drag", "on" if (effects.get("aerodynamic") or {}).get("enabled", wind.get("enabled")) else "off")
     )
+    if "rotor_wind" in effects:
+        rows.append(
+            (
+                "Wind on the rotors (axial → rotor speed, in-plane → drag)",
+                _rotor_wind(effects.get("rotor_wind") or {}) or "off",
+            )
+        )
     mismatch = config.get("model_mismatch") or {}
     ratios = [f"{label} ×{_vector(mismatch[key])}" for key, label in _MISMATCH if mismatch.get(key) is not None]
     rows.append(("Model mismatch (plant / controller)", ", ".join(ratios) or "none"))
     vehicle = config.get("vehicle") or {}
     inertia = vehicle.get("rotor_inertia_kg_m2")
     rows.append(("Rotor gyroscopic torque", f"on, J_r {inertia:g} kg·m²" if inertia else "off"))
-    if vehicle.get("motor_model_enabled", True):
+    if vehicle.get("motor_model_enabled", "tau_inc_range" in vehicle.get("thrusters", {})):
         thrusters = vehicle.get("thrusters") or {}
         lag = ", ".join(
             f"{label} {_vector(thrusters[key], 's', '–')}"
@@ -316,7 +321,7 @@ def _settings_rows(config: dict) -> list[tuple[str, str]]:
         )
         rows.append(("Motor model (first-order rotor-speed lag)", "on" + (f", {lag}" if lag else "")))
     else:
-        rows.append(("Motor model (first-order rotor-speed lag)", "off: rotor speed = command, no lag"))
+        rows.append(("Rotor speeds", "instantaneous limited commands"))
     rows.append(("Seed", str((config.get("simulation") or {}).get("seed", "?"))))
     if "sensors" in config or "estimation" in config:
         rows.append(("Sensors (synthetic readings)", _sensors_text(config.get("sensors") or {})))

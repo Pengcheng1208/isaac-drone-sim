@@ -2,7 +2,7 @@
 
 This implementation generates a **three-dimensional cylindrical helix with constant radius that rotates about a vertical axis and climbs continuously**. Its horizontal projection is a circle, its height keeps increasing, and the radius does not grow with time. The trajectory is implemented by `HelixTrajectory` in `isaac_drone/c_flight_control/l1_trajectory/helix.py` (a subclass of `SegmentedTrajectory` with two segments, `takeoff` and `helix`), and the matching config is `trajectory: {kind: helix, ...}` (the file name spiral_math is kept for historical reasons).
 
-What is derived here is the control reference. The actual flight path will deviate from it because the real motion is also affected by the full rigid-body dynamics, control error, motor lag, thrust saturation, ground contact and any enabled disturbances. The parameters and examples below are set for this task; they are not calibration results from the real ARL vehicle.
+What is derived here is the control reference. The actual flight path will deviate from it because the real motion is also affected by the full rigid-body dynamics, control error, thrust saturation, ground contact and any enabled disturbances. The parameters and examples below are set for this task; they are not calibration results from the real ARL vehicle.
 
 ## 1. Four phases starting from the actual center of mass
 
@@ -273,7 +273,7 @@ $$
 f_d=\max(0,F_d^\mathsf TRe_3).
 $$
 
-The bounded allocator then distributes the desired force/torque into a target for each rotor, and the rotor-speed/thruster layer carries it out with the selected model. With these formulas the motor dynamics stay in the loop and the body position is never written directly. A curve that is geometrically feasible is not automatically a flight task that the dynamics can track.
+The bounded allocator distributes the wrench to the four rotors. PhysX advances the rigid body using the resulting forces.
 
 ## 9. Usage example and interface
 
@@ -319,7 +319,7 @@ The outputs keep exact analytic results and sample statistics apart: `exact_*yaw
 
 The attitude error, the angular-velocity frame transformation and the geometric control structure with the full inertia follow Lee, Leok and McClamroch, [Geometric Tracking Control of a Quadrotor UAV on SE(3), CDC 2010](https://mathweb.ucsd.edu/~mleok/pdf/LeLeMc2010_quadrotor.pdf), and were checked against the local Isaac Lab Lee controller source. In the paper the third body axis points opposite to the thrust; this project takes body +Z as the positive thrust direction, so the translation and thrust formulas here are written in this project's convention, and the symbols in the paper need a coordinate conversion before they can be used.
 
-The stability result of this continuous rigid-body control theory cannot be applied directly to this project. The local implementation has a discrete control period, finite motor thrust, real motor dynamics, tilt and command limiting, numerical feedback derivatives, contact and optional disturbances, and stability under these conditions needs to be verified separately. The endpoint smoothness of the ninth-degree trajectory, the nominal feedforward feasibility screening, the continuous control theory and the actual discrete simulation results are conclusions at different levels.
+The stability result of this continuous rigid-body control theory cannot be applied directly to this project. The local implementation has a discrete control period, finite motor thrust, tilt and command limiting, numerical feedback derivatives, contact and optional disturbances, and stability under these conditions needs to be verified separately. The endpoint smoothness of the ninth-degree trajectory, the nominal feedforward feasibility screening, the continuous control theory and the actual discrete simulation results are conclusions at different levels.
 
 ## 12. Allocating the body control target to the four rotors
 
@@ -387,58 +387,9 @@ $$
 
 The rotor-speed conversion first keeps the operating lower/upper limits of a native positive command, and a zero command stays zero. When different motors are sampled with different $k_f$, the same thrust needs different rotor speeds, so the coefficient actually sampled for each motor is used here instead of one "typical motor coefficient".
 
-## 14. Asymmetric motor dynamics and discrete integration
+## 14. Direct rotor commands
 
-`NativeRpsActuator` stores the rotor-speed state $n_i$ directly and reuses the rate function and the RK4/Euler integration functions of the local native thruster. At each physics step it chooses, from the limited target and the current rotor speed,
-
-$$
-\tau_i=
-\begin{cases}
-\tau_{\mathrm{dec},i},&n_{i,\mathrm{target}}<n_i,\\
-\tau_{\mathrm{inc},i},&n_{i,\mathrm{target}}\ge n_i.
-\end{cases}
-$$
-
-The blending coefficient for this step is
-
-$$
-\alpha_i=
-\begin{cases}
-1/(\Delta t+\tau_i),&\texttt{use\_discrete\_approximation=true},\\
-1/\tau_i,&\texttt{use\_discrete\_approximation=false}.
-\end{cases}
-$$
-
-The native rate function corresponds to
-
-$$
-G_i(e)=\operatorname{clip}(\alpha_i e,-q_i,q_i),\qquad
-\dot n_i=G_i(n_{i,\mathrm{target}}-n_i).
-$$
-
-The field `max_thrust_rate` keeps the upstream name, but $q_i$ here actually limits the **rotor-speed rate of change in rps/s**; its unit is not N/s. The blending with $\Delta t$ above is how the current native model does it; it is not an identified electromagnetic motor equation.
-
-The Euler update is $n_i^+=n_i+\Delta t\,G_i(e_i)$. RK4 computes, with the $\tau_i,\alpha_i$ and target selected for this step,
-
-$$
-\begin{aligned}
-k_1&=G_i(e_i),\\
-k_2&=G_i(e_i-\tfrac12\Delta t\,k_1),\\
-k_3&=G_i(e_i-\tfrac12\Delta t\,k_2),\\
-k_4&=G_i(e_i-\Delta t\,k_3),\\
-n_i^+&=n_i+\frac{\Delta t}{6}(k_1+2k_2+2k_3+k_4).
-\end{aligned}
-$$
-
-The numerical state is then limited to $[0,n_{i,\max}]$, and the **actual state** gives
-
-$$
-f_{i,\mathrm{actual}}=k_{f i}(n_i^+)^2.
-$$
-
-So the target rotor speed is not the actual rotor speed, and the target thrust is not the current thrust. During startup/stopping the actual rotor speed can be temporarily below the minimum operating speed of a positive command, so a rotor at rest does not get a nonzero thrust because of the operating lower limit. A zero target makes the motor slow down with the fall time constant; the existing rotor speed is not cleared instantly. The native random sampling of $k_f$ and of the rise/fall time constants is kept and recorded.
-
-This layer is an executable empirical model from rotor speed to thrust. It is not CFD, and it is not a complete model that includes the ESC, current, voltage, blade flow field or freely rotating joints; adding aerodynamic and electrical effects still needs the corresponding calibration data and models.
+Each speed command is limited once it passes through the startup envelope. The rotor immediately produces $f_i=k_{f,i} n_i^2$ within this physics interval. The nominal coefficient used for command conversion may differ from the actual coefficient in a model-mismatch experiment.
 
 ## 15. Startup envelope and the force actually applied by each rotor
 
@@ -459,7 +410,7 @@ n_{i,\mathrm{target}}=
 \end{cases}
 $$
 
-$S$ itself is smooth at the end points, but when there is a positive operating lower limit, the first positive target may land directly on $n_{\min}$; so **the limited rotor-speed target is not necessarily still strictly $C^4$**. The actual rotor speed is still integrated by the motor dynamics of the previous section. The thrust and wrench that can actually be requested after the envelope are fed back to the controller's integral anti-windup logic, so that force not yet applied during startup is not counted as control already achieved.
+$S$ itself is smooth at the end points, but when there is a positive operating lower limit, the first positive target may land directly on $n_{\min}$; so **the limited rotor-speed target is not necessarily still strictly $C^4$**. Actual rotor speed follows the limited command immediately. The thrust and wrench that can actually be requested after the envelope are fed back to the controller's integral anti-windup logic, so that force not yet applied during startup is not counted as control already achieved.
 
 The backend applies each $f_{i,\mathrm{actual}}a_i$ and its reaction torque at the local thrust origin of that rotor body, and PhysX passes them to the whole vehicle through the fixed joints. The motor output always acts at the rotor application points; it is not applied as a resultant control force on the body root link. The root body only receives the separately configured external disturbances, converted correctly into torque about the center of mass.
 
@@ -472,7 +423,7 @@ $$
 
 are diagnostic values summed about the center of mass of the whole vehicle and **are not submitted to the root body again as a whole**. Doing so would apply the force already submitted through the four rotors a second time. The true net force also includes terms solved by the physics engine such as gravity, contact and native damping, and should be told apart from the net force/torque derived from motion in the log.
 
-The implementation behind this section is `isaac_drone/d_simulation/vehicle/motor.py`, `isaac_drone/d_simulation/isaaclab/backend.py`, `isaac_drone/c_flight_control/l4_allocation/allocator.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
+The implementation behind this section is `isaac_drone/d_simulation/vehicle/parameters.py`, `isaac_drone/d_simulation/isaaclab/backend.py`, `isaac_drone/c_flight_control/l4_allocation/allocator.py` and the local `IsaacLab/source/isaaclab_contrib/isaaclab_contrib/actuators/thruster.py`. These formulas describe the path actually executed now, with the native dynamics in place rather than an ideal instantaneous motor.
 
 ## 16. Minimum time: accelerate-cruise-decelerate time law and thrust envelope planning
 
@@ -509,14 +460,7 @@ $$
 
 A margin of $(1-\eta)$ is left at each end for position/attitude feedback. Since thrust $\propto n^2$, $\eta=0.85$ corresponds to a maximum rotor speed of about $\sqrt{0.85}\approx92\%$.
 
-The motor is a first-order lag (Section 14). For the actual thrust to keep up with $f(t)$, the command has to lead by about $\tau\dot f$, so it is also required that
-
-$$
-f_i+\tau\,\dot f_i\ \text{is also within the interval above},\qquad
-\tau=\begin{cases}\tau_{\mathrm{inc}}^{\max}+\Delta t,&\dot f_i>0\\ \tau_{\mathrm{dec}}^{\max}+\Delta t,&\dot f_i<0\end{cases}
-$$
-
-$\tau$ is the upper bound of the configured sampling range (plus one physics step with the discrete approximation), and $\dot f_i$ is computed by differencing adjacent sample points. Without this constraint, the 0.24 s takeoff acceleration segment in the CPU regression makes the motors fall behind the command and saturates the thrust, with a maximum error of 0.5 m. The tilt, `max_acceleration_m_s2` and the yaw rate ($|\Theta| r\le$ `max_yaw_rate_rad_s` with tangent heading) are checked as well.
+The planner evaluates the nominal thrust band directly, without a motor time-constant allowance.
 
 ### 16.3 Search
 

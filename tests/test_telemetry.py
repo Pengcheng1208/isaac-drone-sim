@@ -97,7 +97,7 @@ def test_complete_runtime_record_exports_csv_and_inspectable_schema(tmp_path):
     assert schema["fields"]["angular_acceleration_b_rad_s2"]["frame"] == "body at sample_time_s"
     assert "not IMU" in schema["fields"]["acceleration_w_m_s2"]["description"]
     assert "not an encoder" in schema["fields"]["motor_speed_rps"]["description"]
-    assert "After the native motor update" in schema["fields"]["motor_speed_rps"]["sampling"]
+    assert "Limited rotor command used for the physics interval" in schema["fields"]["motor_speed_rps"]["sampling"]
     assert "resolved configured geometry" in schema["fields"]["force_motor_b_n"]["source"]
 
 

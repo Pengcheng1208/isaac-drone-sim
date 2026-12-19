@@ -9,7 +9,7 @@ from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleSta
 from isaac_drone.a_infrastructure.common.validation import ConfigurationError
 from isaac_drone.c_flight_control.controllers import FlightLimits
 from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES
-from isaac_drone.c_flight_control.l1_trajectory.feasibility import nominal_requirement, validate_trajectory_feasibility
+from isaac_drone.c_flight_control.l1_trajectory.feasibility import validate_trajectory_feasibility
 from isaac_drone.c_flight_control.l1_trajectory.min_time import plan_minimum_time, timing_summary
 from isaac_drone.c_flight_control.l1_trajectory.timing import (
     CruiseTimeLaw,
@@ -76,7 +76,7 @@ def control(**changes):
     return FlightLimits(**result)
 
 
-def plan(controls=None, lag=(0.0, 0.0), **changes):
+def plan(controls=None, **changes):
     path = reset_path(**changes)
     report = plan_minimum_time(
         path,
@@ -86,14 +86,8 @@ def plan(controls=None, lag=(0.0, 0.0), **changes):
         matrix(),
         LOWER,
         UPPER,
-        motor_time_constants_s=lag,
     )
     return path, report
-
-
-@pytest.fixture(scope="module")
-def lagged():
-    return plan(lag=(0.085, 0.01))
 
 
 @pytest.fixture(scope="module")
@@ -173,16 +167,14 @@ def test_null_phases_cannot_be_sampled_until_planned_and_reset_clears_the_plan()
         path.sample(1.0)
 
 
-def test_plan_reaches_but_never_exceeds_the_thrust_band(lagged):
-    path, report = lagged
+def test_plan_reaches_but_never_exceeds_the_thrust_band(ideal):
+    path, report = ideal
     assert report["planned_phases"] == ["takeoff", "helix"]
     lower_band, upper_band = (np.array(item) for item in report["planning_band_n"])
     np.testing.assert_allclose(upper_band, UPPER - 0.15 * (UPPER - LOWER))
     check = validate_trajectory_feasibility(path, control(), mass(), GRAVITY, matrix(), LOWER, UPPER)
     assert np.all(np.array(check["sampled_max_rotor_thrust_n"]) <= upper_band + 1e-2)
     assert np.all(np.array(check["sampled_min_rotor_thrust_n"]) >= lower_band - 1e-2)
-    # "Maximum motor use": the busiest rotor nearly reaches the top of the band. Minimum time,
-    # not utilization, is the objective: with motor lag a slightly lower cruise saves ramp time.
     assert max(check["sampled_max_rotor_thrust_n"]) > 0.95 * upper_band.max()
     fraction = np.array(check["sampled_max_thrust_fraction_of_max"])
     np.testing.assert_allclose(check["sampled_max_motor_speed_fraction_of_max"], np.sqrt(fraction))
@@ -193,26 +185,9 @@ def test_plan_reaches_but_never_exceeds_the_thrust_band(lagged):
     assert "helix" in summary and "(min-time)" in summary
 
 
-def test_motor_lag_lead_keeps_command_in_band_and_lengthens_ramps(lagged, ideal):
-    path, report = lagged
-    tau_up, tau_down = report["motor_time_constants_s"]
-    upper_band = np.array(report["planning_band_n"][1])
-    inverse = np.linalg.inv(matrix()[2:])
-    assert report["phases"]["takeoff"]["accelerate_s"] > ideal[1]["phases"]["takeoff"]["accelerate_s"]
-    start = path.phase_boundaries_s[0][0]
-    times = np.linspace(start, start + report["phases"]["takeoff"]["accelerate_s"], 400)
-    rotors = np.array(
-        [inverse @ np.r_[nominal_requirement(path.sample(t), 1.24, mass().inertia_com_b, GRAVITY)[:2]] for t in times]
-    )
-    slope = np.gradient(rotors, times, axis=0)
-    lead = rotors + np.where(slope > 0, tau_up, tau_down) * slope
-    assert np.all(lead <= upper_band + 0.05)
-    assert path.motion_duration_s > ideal[0].motion_duration_s
-
-
-def test_higher_utilization_flies_faster(lagged):
-    slower, _ = plan(lag=(0.085, 0.01), thrust_utilization=0.75)
-    assert lagged[0].motion_duration_s < slower.motion_duration_s
+def test_higher_utilization_flies_faster(ideal):
+    slower, _ = plan(thrust_utilization=0.75)
+    assert ideal[0].motion_duration_s < slower.motion_duration_s
 
 
 def test_tangent_heading_rate_limit_caps_the_cruise_rate():

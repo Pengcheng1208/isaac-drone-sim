@@ -2,9 +2,8 @@
 
 This is NOT Isaac Sim, an ARL asset model, hardware calibration, or proof that
 ARL will fly. It drives the real trajectory/controller/allocator/runtime stack
-through ``NativeRpsActuator`` and the NumPy transcription of the native motor
-integrators. The body is synthetic: full inertia, displaced CoM, unequal motor
-coefficients/time constants and a frictionless unilateral CoM support. The
+with instantaneous rotor speeds. The synthetic body has full inertia,
+a displaced CoM, unequal thrust coefficients and a frictionless CoM support. The
 support is a minimal contact fixture, not landing gear. No target
 position/orientation/velocity is ever written into the plant while flying.
 """
@@ -13,15 +12,12 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import asdict, dataclass
-from types import MethodType, SimpleNamespace
 
 import numpy as np
 
 from isaac_drone.a_infrastructure.common.rotations import quaternion_to_matrix
 from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
-from isaac_drone.a_infrastructure.common.validation import finite_array
-from isaac_drone.d_simulation.vehicle.motor import NativeRpsActuator, thrust_to_motor_speeds
-from support.native_thruster import TRANSCRIBED_METHODS
+from isaac_drone.d_simulation.vehicle.parameters import limited_rotor_speeds, thrust_to_motor_speeds
 
 ROTOR_NAMES = ("back_left_prop", "back_right_prop", "front_left_prop", "front_right_prop")
 
@@ -35,35 +31,9 @@ class SyntheticPlantParameters:
     com_b_m: tuple = (0.006, -0.004, 0.002)
     rotor_positions_b_m: tuple = ((-0.1, 0.1, 0.0), (-0.1, -0.1, 0.0), (0.1, 0.1, 0.0), (0.1, -0.1, 0.0))
     thrust_coefficients_n_per_rps2: tuple = (1.1e-5, 1.3e-5, 1.6e-5, 1.8e-5)
-    tau_inc_s: tuple = (0.050, 0.061, 0.073, 0.080)
-    tau_dec_s: tuple = (0.0050, 0.0060, 0.0045, 0.0055)
     thrust_range_n: tuple = (0.1, 10.0)
     torque_to_thrust_ratio_m: float = 0.07
-    max_rps_rate: float = 100000.0
     com_support_height_m: float = 0.08  # CoM height above the ground when resting on the support
-
-
-class TranscribedThruster:
-    """A native-``Thruster``-shaped object whose integrators are the NumPy transcription."""
-
-    def __init__(self, parameters: SyntheticPlantParameters, dt_s: float, thrusters_config: dict):
-        self.cfg = SimpleNamespace(
-            dt=dt_s,
-            integration_scheme=thrusters_config["integration_scheme"],
-            thrust_range=tuple(parameters.thrust_range_n),
-        )
-        self.thrust_const = np.array([parameters.thrust_coefficients_n_per_rps2], dtype=float)
-        self.tau_inc_s = np.array([parameters.tau_inc_s], dtype=float)
-        self.tau_dec_s = np.array([parameters.tau_dec_s], dtype=float)
-        self.curr_thrust = np.zeros((1, 4))
-        self.max_rate = parameters.max_rps_rate
-        for name, method in TRANSCRIBED_METHODS.items():
-            setattr(self, name, MethodType(method, self))
-        self.mixing_factor_function = (
-            self.discrete_mixing_factor
-            if thrusters_config["use_discrete_approximation"]
-            else self.continuous_mixing_factor
-        )
 
 
 class SyntheticBackend:
@@ -95,8 +65,7 @@ class SyntheticBackend:
         reaction = p.torque_to_thrust_ratio_m * np.asarray(config["vehicle"]["rotor_directions"], dtype=float)
         moments = np.cross(origins - self.mass.com_b, axes) + reaction[:, None] * axes
         self.allocation_matrix_b = np.vstack((axes.T, moments.T))
-        self.native = TranscribedThruster(p, self.dt, config["vehicle"]["thrusters"])
-        self.motor = NativeRpsActuator(self.native, np.zeros((1, 4)), dynamics=config["vehicle"]["motor_model_enabled"])
+        self.kf = np.asarray(p.thrust_coefficients_n_per_rps2)
         self.contact_floor_z = p.com_support_height_m
         self.reset()
 
@@ -120,8 +89,7 @@ class SyntheticBackend:
         )
         self.quaternion = quaternion.copy()
         self.omega = rotation.T @ angular_velocity_w
-        self.motor.reset(np.array([[initial["rps"][name] for name in self.names]]))
-        self.rotor_speed_offset = np.zeros(4)
+        self.rps = np.array([initial["rps"][name] for name in self.names])
         self.external = Wrench.zero()
         self.submitted = Wrench.zero()
         self.has_submitted = False
@@ -138,15 +106,14 @@ class SyntheticBackend:
         )
 
     def motor_parameters(self):
-        kf, low, high = self.motor.parameters()
         lower, upper = self.parameters.thrust_range_n
         return {
-            "sampled_kf": kf[0].copy(),
-            "rps_min": low[0].copy(),
-            "rps_max": high[0].copy(),
+            "sampled_kf": self.kf.copy(),
+            "rps_min": np.sqrt(lower / self.kf),
+            "rps_max": np.sqrt(upper / self.kf),
             "thrust_min_n": np.full(4, float(lower)),
             "thrust_max_n": np.full(4, float(upper)),
-            "current_rps": self.motor.rps[0].copy(),
+            "current_rps": self.rps.copy(),
             "thruster_names": self.names.copy(),
         }
 
@@ -154,30 +121,17 @@ class SyntheticBackend:
         params = self.motor_parameters()
         return thrust_to_motor_speeds(thrust, params["sampled_kf"], params["thrust_min_n"], params["thrust_max_n"])
 
-    def apply_motor_speeds(self, targets, external, rotor_speed_offset_rps=None):
+    def apply_motor_speeds(self, targets, external):
         if self.motor_step_count != self.physics_step_count:
             raise RuntimeError("Motor input already prepared; advance physics once")
-        offsets = (
-            np.zeros(4)
-            if rotor_speed_offset_rps is None
-            else finite_array(rotor_speed_offset_rps, (4,), "rotor speed offset")
-        )
-        self.motor.step(np.asarray(targets)[None, :])
-        self.rotor_speed_offset = offsets
+        self.rps = limited_rotor_speeds(targets, self.motor_parameters())
         self.external = external
         self.submitted = Wrench.from_vector(self.allocation_matrix_b @ self._applied_thrust() + external.vector)
         self.has_submitted = True
         self.motor_step_count += 1
 
-    def _effective_rps(self):
-        """Motor speed plus the wind's equivalent offset; a rotor cannot spin backwards."""
-        return np.maximum(self.motor.rps[0] + self.rotor_speed_offset, 0.0)
-
     def _applied_thrust(self):
-        """Thrust on each rotor: the motor state, or k_f (rps + offset)^2 under wind on the rotors."""
-        if not np.any(self.rotor_speed_offset):
-            return self.native.curr_thrust[0]
-        return self.native.thrust_const[0] * self._effective_rps() ** 2
+        return self.kf * self.rps**2
 
     def _derivative(self, packed):
         q, omega = packed[6:10], packed[10:13]
@@ -214,21 +168,18 @@ class SyntheticBackend:
         self.physics_step_count += 1
 
     def telemetry(self):
-        speed = self.motor.rps[0].copy()
+        speed = self.rps.copy()
         applied = self._applied_thrust().copy()
         return {
             "motor_speed_rps": speed,
             "motor_speed_rpm": speed * 60,
             "motor_speed_rad_s": speed * 2 * np.pi,
-            "rotor_speed_offset_rps": self.rotor_speed_offset.copy(),
-            "rotor_speed_effective_rps": self._effective_rps(),
-            "commanded_thrust_n": self.native.thrust_const[0] * self.motor.target_rps[0] ** 2,
+            "commanded_thrust_n": applied.copy(),
             "applied_thrust_n": applied,
             "motor_wrench_b": self.allocation_matrix_b @ applied,
             "total_wrench_b": self.submitted.vector,
             "has_submitted_wrench": self.has_submitted,
-            "motor_model_enabled": self.motor.dynamics,
-            "motor_speed_source": "synthetic_plant_native_rps_adapter_state",
+            "motor_speed_source": "instantaneous_limited_rps",
             "linear_acceleration_source": "unavailable_in_synthetic_plant",
             "contact_impulse_n_s": self.contact_impulse_n_s,
         }
@@ -245,8 +196,7 @@ class SyntheticBackend:
             "limitations": [
                 "synthetic mass/inertia/motor coefficients, not ARL data",
                 "frictionless CoM contact support",
-                "no CFD, ground effect, drag, battery or sensor noise",
-                "native motor integrators transcribed to NumPy",
+                "no CFD, ground effect or battery",
             ],
         }
 
@@ -290,9 +240,7 @@ def run_simulation(config: dict, *, figures: bool = True, log=print, log_root=No
         "backend": description,
         "backend_kind": "synthetic",
         "state_source": "simulation_truth",
-        "motor_model": "RPS commands through NativeRpsActuator with transcribed native integrators"
-        if backend.motor.dynamics
-        else "RPS commands applied without motor dynamics (motor model off)",
+        "motor_model": "Instantaneous limited rotor speeds",
         **loop.run_metadata(),
         "limitations": description["limitations"],
     }

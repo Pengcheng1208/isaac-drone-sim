@@ -1,12 +1,12 @@
 # 三维 helix 起飞任务：地面零转速起飞 → 原地垂直升高 → 恒定半径螺旋上升 → 终点悬停。
-# 继承 arl_robot_1.yaml，只写差异。时长填 null = 按实际推力包线规划最短时间（按电机时间常数留余量，与是否启用电机模型无关，轨迹不变）。
+# 继承 arl_robot_1.yaml，只写差异。时长填 null = 按推力包线规划最短时间。
 extends:
   - arl_robot_1.yaml
   - ../02_modules/controllers/helix.yaml
   - ../02_modules/trajectories/helix.yaml
 
 simulation:
-  duration_s: 20.0              # 规划后运动约 11 s（起转 2 s + 起飞 + 螺旋），其余时间在终点悬停
+  duration_s: 20.0              # 起转、起飞、螺旋和终点悬停
 
 vehicle:
   initial_state:
@@ -21,7 +21,5 @@ vehicle:
     spin_up_s: 2.0              # 电机从零速平滑起转
 
 effects:
-  ou_wrench:
-    start_time_s: 2.0           # 地面起转（spin_up_s）结束后才施加外扰，避免飞机在地面被推滑、压倾
   wind:
-    start_time_s: 2.0           # 风同样在起转结束时直接出现
+    start_time_s: 2.0           # 风在起转结束时直接出现

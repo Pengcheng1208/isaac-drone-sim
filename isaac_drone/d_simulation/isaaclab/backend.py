@@ -1,7 +1,7 @@
 """Single-vehicle Isaac Lab 3.0 / PhysX bridge.
 
-Isaac Lab uses xyzw; the application's contracts use wxyz. Native motor
-integration functions drive direct rotor-speed states. Individual propeller
+Isaac Lab uses xyzw; the application's contracts use wxyz. Limited speed commands
+apply immediately. Individual propeller
 forces and reaction torques are submitted per physics tick. Runtime allocation
 uses resolved link geometry and the whole-vehicle
 CoM. The upstream allocation remains available as a diagnostic reference.
@@ -16,7 +16,7 @@ import numpy as np
 
 from isaac_drone.a_infrastructure.common.types import MassProperties, VehicleState, Wrench
 from isaac_drone.a_infrastructure.common.validation import finite_array
-from isaac_drone.d_simulation.vehicle.motor import NativeRpsActuator, thrust_to_motor_speeds
+from isaac_drone.d_simulation.vehicle.parameters import limited_rotor_speeds, thrust_to_motor_speeds
 
 # Legacy schema slots remain writable even when the native default is None.
 _NULLABLE_CONFIG_TYPES = {
@@ -374,7 +374,7 @@ def _ground_plane_height_m(stage, root_path):
 
 
 class ARLBackend:
-    """A rigid assembly of fixed links, with four native ARL motor models."""
+    """A rigid assembly of fixed links, with four directly commanded ARL rotors."""
 
     # External forces are applied in the body axes of the step start and held through the
     # PhysX step, so the interval-average specific force pairs with the start attitude.
@@ -387,7 +387,7 @@ class ARLBackend:
         if getattr(robot.cfg, "body_ordering", None) is not None:
             robot._resolve_and_install_ordering_maps()
         if sim is not None and not np.isclose(sim.get_physics_dt(), config["simulation"]["dt"]):
-            raise ValueError("Actual simulation dt differs from configured native motor dt")
+            raise ValueError("Actual simulation dt differs from configured physics dt")
         if robot.num_instances != 1:
             raise ValueError("ARLBackend requires exactly one vehicle")
         if robot.num_joints != 0:
@@ -403,14 +403,10 @@ class ARLBackend:
         self._last_command = np.zeros(4)
         self._last_external = Wrench.zero()
         self._last_total = Wrench.zero()
-        self._last_offsets = np.zeros(4)
         self._has_submitted_wrench = False
-        self._initialize_speed_actuators()
+        self._initialize_rotors()
         self._extract_geometry()
         self._body_physics = self._read_body_physics() if sim is not None else None
-        for actuator in robot.actuators.values():
-            if not np.isclose(actuator.cfg.dt, config["simulation"]["dt"]):
-                raise ValueError("Native motor dt must equal the physics timestep")
 
     def _extract_geometry(self):
         data = self.robot.data
@@ -610,30 +606,44 @@ class ARLBackend:
             raise ValueError("Native actuator groups do not cover every thruster")
         return groups
 
-    def _initialize_speed_actuators(self, use_defaults=False):
-        self._speed_actuators = {}
-        # Validated configs always carry the switch; bare test configs keep the native dynamics.
-        dynamics = self.config.get("vehicle", {}).get("motor_model_enabled", True)
+    def _initialize_rotors(self, use_defaults=False):
+        self._rps = np.zeros(4)
         for name, actuator, indices in self._actuator_groups():
+            shape = (1, len(indices))
+            kf = finite_array(_numpy(actuator.thrust_const), shape, f"{name}.thrust_const")
+            if np.any(kf <= 0):
+                raise ValueError("Sampled motor coefficients must be positive")
             if use_defaults:
-                initial = self.robot.data.default_thruster_rps[:, indices]
+                initial = _numpy(self.robot.data.default_thruster_rps[:, indices])
             else:
-                kf = finite_array(_numpy(actuator.thrust_const), (1, len(indices)), f"{name}.thrust_const")
-                if np.any(kf <= 0):
-                    raise ValueError("Sampled motor coefficients must be positive")
                 initial = np.sqrt(np.maximum(_numpy(actuator.curr_thrust) / kf, 0))
-            self._speed_actuators[name] = NativeRpsActuator(actuator, initial, dynamics=dynamics)
+            self._rps[indices] = finite_array(initial, shape, "initial rotor speed")[0]
+        params = self.motor_parameters()
+        self._raw_command = params["current_rps"].copy()
+        if np.any(self._raw_command < 0) or np.any(self._raw_command > params["rps_max"]):
+            raise ValueError("Initial rotor speed outside physical bounds")
+        self._write_thrust()
+
+    def _write_thrust(self):
+        """Synchronize Isaac Lab buffers directly without invoking an actuator integrator."""
+        for _, actuator, indices in self._actuator_groups():
+            speed = _native(self._rps[None, indices], actuator.curr_thrust)
+            thrust = actuator.thrust_const * speed**2
+            actuator.curr_thrust[:] = thrust
+            actuator.computed_thrust = thrust
+            actuator.applied_thrust = thrust * 1.0
+            self.robot.data.thrust_target[:, indices] = thrust
+            self.robot.data.computed_thrust[:, indices] = thrust
+            self.robot.data.applied_thrust[:, indices] = thrust
 
     def motor_parameters(self):
-        """Return canonical sampled per-motor parameters for control allocation."""
-        count = len(self.thruster_names)
-        kf, minimum, maximum, current = (np.empty(count) for _ in range(4))
+        """Return current rotor parameters in canonical order."""
+        kf, minimum, maximum = (np.empty(4) for _ in range(3))
         for name, actuator, indices in self._actuator_groups():
-            adapter = self._speed_actuators[name]
-            group_kf, _, _ = adapter.parameters()
-            kf[indices] = group_kf[0]
-            minimum[indices], maximum[indices] = actuator.cfg.thrust_range
-            current[indices] = finite_array(_numpy(adapter.rps), (1, len(indices)), "actual motor rps")[0]
+            kf[indices] = finite_array(_numpy(actuator.thrust_const), (1, len(indices)), f"{name}.thrust_const")[0]
+            minimum[indices], maximum[indices] = finite_array(actuator.cfg.thrust_range, (2,), "thrust range")
+        if np.any(kf <= 0) or np.any(minimum < 0) or np.any(maximum < minimum):
+            raise ValueError("Invalid positive motor coefficient or thrust limits")
         order = self._canonical_to_native
         return {
             "thruster_names": list(self.thruster_names),
@@ -642,7 +652,7 @@ class ARLBackend:
             "thrust_max_n": maximum[order],
             "rps_min": np.sqrt(minimum[order] / kf[order]),
             "rps_max": np.sqrt(maximum[order] / kf[order]),
-            "current_rps": current[order],
+            "current_rps": self._rps[order],
         }
 
     def thrust_to_motor_speeds(self, thrust_n):
@@ -651,26 +661,9 @@ class ARLBackend:
             thrust_n, parameters["sampled_kf"], parameters["thrust_min_n"], parameters["thrust_max_n"]
         )
 
-    def _wind_thrust(self, offsets):
-        """k_f (rps + offset)^2 per rotor in canonical order; a rotor cannot spin backwards."""
-        parameters = self.motor_parameters()
-        return parameters["sampled_kf"] * np.maximum(parameters["current_rps"] + offsets, 0.0) ** 2
-
-    def apply_motor_speeds(self, target_rps, external_wrench, rotor_speed_offset_rps=None):
-        """Advance native RPS dynamics once and apply forces to the four prop bodies.
-
-        ``rotor_speed_offset_rps`` (canonical order) is the wind's equivalent speed
-        offset, added after the motor model: the prop forces and reaction torques
-        then use k_f (rps + offset)^2, while the native motor state is unchanged.
-        """
+    def apply_motor_speeds(self, target_rps, external_wrench):
+        """Submit the current limited rotor thrusts and the external wrench once."""
         command = finite_array(target_rps, (4,), "target motor rps")
-        offsets = (
-            np.zeros(4)
-            if rotor_speed_offset_rps is None
-            else finite_array(rotor_speed_offset_rps, (4,), "rotor speed offset")
-        )
-        if np.any(command < 0):
-            raise ValueError("Motor speed commands must be nonnegative magnitudes")
         if self._allocation_rank < 4:
             raise RuntimeError(
                 "Rotor geometry/directions cannot independently control collective thrust and three moments"
@@ -681,18 +674,11 @@ class ARLBackend:
         for name in ("_permanent_wrench_composer", "_instantaneous_wrench_composer"):
             if getattr(getattr(self.robot, name, None), "active", False):
                 raise RuntimeError("Pass all external forces through external_wrench, not native composers")
-        native_command = command[self._native_to_canonical][None, :]
-        for name, actuator, indices in self._actuator_groups():
-            adapter = self._speed_actuators[name]
-            adapter.step(native_command[:, indices])
-            target_thrust = actuator.thrust_const * adapter.target_rps**2
-            self.robot.data.thrust_target[:, indices] = target_thrust
-            self.robot.data.computed_thrust[:, indices] = actuator.curr_thrust
-            self.robot.data.applied_thrust[:, indices] = actuator.applied_thrust
+        limited = limited_rotor_speeds(command, self.motor_parameters())
+        self._raw_command = command.copy()
+        self._rps = limited[self._native_to_canonical]
+        self._write_thrust()
         applied = _numpy(self.robot.data.applied_thrust)[0][self._canonical_to_native]
-        self._last_offsets = offsets
-        if np.any(offsets):
-            applied = self._wind_thrust(offsets)
         arrays = self._propeller_wrench_arrays(applied, external_wrench)
         self._submit_body_wrenches(*arrays)
         self._last_tick = tick
@@ -766,63 +752,41 @@ class ARLBackend:
         )
         # Zero-RPS initialization remains zero; the running thrust minimum is
         # a nonzero target bound, not a force applied to stopped rotors.
-        self._initialize_speed_actuators(use_defaults=True)
-        for actuator in self.robot.actuators.values():
-            ids = actuator.thruster_indices
-            actual = actuator.curr_thrust
-            self.robot.data.thrust_target[:, ids] = actual
-            self.robot.data.computed_thrust[:, ids] = actual
-            self.robot.data.applied_thrust[:, ids] = actual
+        self._initialize_rotors(use_defaults=True)
         self.robot.update(0.0)
         self._last_tick = None
         self._last_command = _numpy(self.robot.data.thrust_target)[0][self._canonical_to_native].copy()
         self._last_external, self._last_total = Wrench.zero(), Wrench.zero()
-        self._last_offsets = np.zeros(4)
         self._has_submitted_wrench = False
 
     def _motor_telemetry(self):
-        """Report direct native-integrator RPS state, not spinning-joint measurements."""
+        """Report limited command speeds and applied thrust in the same interval."""
         parameters = self.motor_parameters()
-        native_target, native_raw = np.empty(4), np.empty(4)
         groups = {}
         for name, actuator, indices in self._actuator_groups():
-            adapter = self._speed_actuators[name]
-            native_target[indices] = _numpy(adapter.target_rps)[0]
-            native_raw[indices] = _numpy(adapter.raw_target_rps)[0]
             groups[name] = {
                 key: finite_array(_numpy(getattr(actuator, key)), (1, len(indices)), f"{name}.{key}")[0].tolist()
-                for key in ("tau_inc_s", "tau_dec_s", "thrust_const", "curr_thrust")
+                for key in ("thrust_const", "curr_thrust")
             }
             groups[name]["thruster_indices"] = indices.tolist()
             groups[name]["thruster_names"] = [self.robot.thruster_names[index] for index in indices]
-        order = self._canonical_to_native
         speeds = parameters["current_rps"]
         kf = parameters["sampled_kf"]
-        target = finite_array(native_target[order], (4,), "limited motor speed target")
-        dynamics = all(adapter.dynamics for adapter in self._speed_actuators.values())
         return {
-            "motor_model_enabled": dynamics,
             "motor_speed_rps": speeds.tolist(),
             "motor_speed_rpm": finite_array(speeds * 60.0, (4,), "motor rpm").tolist(),
             "motor_speed_rad_s": finite_array(speeds * 2 * np.pi, (4,), "motor rad/s").tolist(),
-            "motor_speed_source": "direct_rps_state_integrated_with_native_motor_rate_and_rk4_or_euler"
-            if dynamics
-            else "direct_rps_state_set_to_limited_command_each_step_motor_model_off",
+            "motor_speed_source": "instantaneous_limited_rps",
             "motor_speed_is_magnitude": True,
             "motor_speed_is_encoder_measurement": False,
             "motor_state_thrust_n": (kf * speeds**2).tolist(),
             "motor_state_thrust_source": "sampled_kf_times_direct_actual_rps_squared",
             "motor_thrust_coefficient_n_per_rps2": kf.tolist(),
-            "native_clipped_thrust_target_n": (kf * target**2).tolist(),
-            "requested_motor_speed_rps": native_raw[order].tolist(),
-            "commanded_motor_speed_rps": target.tolist(),
-            "commanded_motor_speed_source": (
-                "rps_command_with_native_running_limits_and_explicit_zero_shutdown_before_motor_lag"
-            ),
-            "motor_shutdown_semantics": (
-                "zero_target_spins_down_with_native_fall_dynamics" if dynamics else "zero_target_stops_immediately"
-            )
-            + "; nonzero_target_retains_native_running_minimum",
+            "native_clipped_thrust_target_n": (kf * speeds**2).tolist(),
+            "requested_motor_speed_rps": self._raw_command.tolist(),
+            "commanded_motor_speed_rps": speeds.tolist(),
+            "commanded_motor_speed_source": "limited_rps_command",
+            "motor_shutdown_semantics": "zero_target_stops_immediately",
             "actuators": groups,
         }
 
@@ -870,9 +834,6 @@ class ARLBackend:
         applied = finite_array(
             _numpy(self.robot.data.applied_thrust), (1, len(self.thruster_names)), "native applied thrust"
         )[0][self._canonical_to_native]
-        if np.any(self._last_offsets):
-            applied = self._wind_thrust(self._last_offsets)
-        speeds = np.asarray(motors["motor_speed_rps"], dtype=float)
         motor_wrench = Wrench.from_vector(self.allocation_matrix_b @ applied)
         return {
             "mass_kg": self._mass.mass_kg,
@@ -898,13 +859,7 @@ class ARLBackend:
             "receives only explicit external disturbance",
             "commanded_thrust_n": self._last_command.tolist(),
             "applied_thrust_n": applied.tolist(),
-            "applied_thrust_source": (
-                "sampled_kf_times_(direct_integrated_rps_plus_wind_rotor_speed_offset)_squared_"
-                "applied_to_individual_prop_bodies"
-            ),
-            "rotor_speed_offset_rps": self._last_offsets.tolist(),
-            "rotor_speed_effective_rps": np.maximum(speeds + self._last_offsets, 0.0).tolist(),
-            "rotor_speed_offset_source": "wind_axial_component_as_equivalent_rotor_speed_added_after_the_motor_model",
+            "applied_thrust_source": "sampled_kf_times_limited_rps_squared",
             "motor_wrench_b": motor_wrench.vector.tolist(),
             "motor_wrench_source": (
                 "diagnostic_sum_of_individual_propeller_forces_and_moments_about_vehicle_com_not_applied_to_root"

@@ -37,9 +37,9 @@ The four layers describe the cascaded baseline. A controller that supplies rotor
 | `isaac_drone/c_flight_control/l3_attitude/` | Desired attitude, angular rates and geometric torque control |
 | `isaac_drone/c_flight_control/l4_allocation/` | Bounded allocation of the requested body wrench to four rotor thrusts |
 | `isaac_drone/d_simulation/` | Isaac Sim driver and offline USD checks |
-| `isaac_drone/d_simulation/environment/` | Constant external force/torque, OU random disturbance, wind field, gusts, drag from relative airflow; combining disturbances, application points and frame conversion, time windows |
-| `isaac_drone/d_simulation/isaaclab/` | Isaac Lab API, quaternion conversion, extraction of the real geometry/inertia, native motors and force application (`backend`); scene, driver, refreshing the streaming UI (`app`); standalone camera capture (`camera`) |
-| `isaac_drone/d_simulation/vehicle/` | Nominal vehicle parameters, thrust-to-speed conversion and motor dynamics |
+| `isaac_drone/d_simulation/environment/` | Wind field, body drag and their single load on the physics backend |
+| `isaac_drone/d_simulation/isaaclab/` | Isaac Lab API, quaternion conversion, extraction of the real geometry/inertia, instantaneous rotor thrust and force application (`backend`); scene, driver, refreshing the streaming UI (`app`); standalone camera capture (`camera`) |
+| `isaac_drone/d_simulation/vehicle/` | Nominal parameters, thrust-to-speed conversion and limits |
 | `isaac_drone/e_sensing/estimation/` | Estimator interface, state-source selection and error definitions. Truth passthrough exists only in `tests/support/`. |
 | `isaac_drone/e_sensing/sensors/` | Noise processes (white noise, random walk, Gauss-Markov, MATLAB decay recursion), the `imuSensor` error chain (`triaxial`), ground-truth kinematics and specific force within a step (`truth`), the four sensors, management of sample rates/delays/random streams (`suite`) |
 | `isaac_drone/f_data/datasets/` | Offline HDF5 export |
@@ -88,7 +88,7 @@ The base config is `configs/03_tasks/arl_robot_1.yaml`. Each experiment can use 
 
 - `simulation`: physics step size, control decimation, render decimation, gravity, device, random seed, duration.
 - `recording`: off by default. The default frame rate is 60, each camera view is 1280×720, and the camera views can be any non-empty list without duplicates chosen from `overview/follow/top`. When an old config omits the whole section, the default values are filled in. When recording is enabled, the frame rate must not exceed the physics rate and the image dimensions must be positive even numbers. The CLI can override the switch, frame rate, size and camera views for a single run.
-- `vehicle.thrusters`: all upstream dynamics fields, keeping the thrust limits, the thrust coefficient range, the rise/fall time constants, the reaction torque coefficient, the rate limit, the integration method and the discrete approximation.
+- `vehicle.thrusters` sets rotor order, thrust bounds, thrust coefficients and the reaction torque ratio.
 - `vehicle.initial_state`: full attitude, position, velocity, and the initial rps of each rotor.
 - `vehicle.launch`: ground height, initial clearance, and whether the initial root Z is computed from the real collision bodies; when enabled, zero initial velocity and zero rotor speed are required. The calculation includes the enabled collision bodies inside instance proxies and recomputes the shape extent, so that the outdated authored extent of the current asset does not put the vehicle through the ground. This position is written only during reset initialization.
 - `vehicle.native_overrides`: recursively overrides the current native robot config, including rigid bodies, joints, collision, mass, materials and so on. Unknown native fields are rejected when the native config is instantiated.
@@ -115,8 +115,8 @@ Each physics step runs in the following order:
 
 1. Read the state; if it is a control instant, sample the trajectory and compute the desired wrench.
 2. Do a bounded weighted allocation within the thrust envelope that is valid for this step. For a quadrotor, at most 81 constraint combinations are enumerated, a weighted least-squares problem is solved, and the actual allocation residual is recorded. This is used instead of a simple pseudo-inverse followed by clipping.
-3. Compute the wind/aerodynamics/external force for this step; when wind on the rotors is enabled, also compute the equivalent rotor speed offset for each rotor.
-4. Convert the allocated thrust into an **RPS** command using each motor's own sampled kf; a smooth start-up envelope is applied during spin-up. When the motor model is on, RPS is integrated directly; when it is off (the default, `vehicle.motor_model_enabled: false`), the RPS of this step equals the limited command. The actual thrust is computed as kf·RPS² (kf·(RPS + offset)² when wind acts on the rotors), and the force is applied to each rotor separately. One per-rigid-body array is submitted to PhysX, and the root rigid body only receives explicit external disturbances.
+3. Convert each thrust to rev/s. Apply the launch envelope and running limits. A zero command stops that rotor immediately.
+4. Sample wind and evaluate the aerodynamic load on the actual simulated vehicle. Apply it once alongside the individual propeller forces and reaction torques.
 5. Call `sim.step()` and `robot.update(dt)`, and record the actual thruster output and state.
 6. At the end of the step, synthesize the sensor readings from the ground truth at the start/end of the step and pass them to the state provider's `update`; `read_state` only queries and does not advance anything. The readings of step k arrive before the controller reads the state in step k+1, so causality is preserved.
 
@@ -157,7 +157,7 @@ $$
 
 `a` is the DecayFactor. A value of 0 gives white noise and a value of 1 gives a random walk (the MATLAB documentation's description of the two ends is only consistent with this unnormalized recursion). The stationary standard deviation is `σ/√(1−a²)` and the time constant is `−Δt/ln a`; the GPS velocity error is white noise. The magnetometer reading is `Rᵀ B_w + k_m Σ T_i^{1.5}`, which then goes through the same error chain; the IMU also gets vibration white noise that scales with total thrust/weight. The random stream `SeedSequence([seed, domain tag])` is independent of the disturbance stream `SeedSequence(seed)`.
 
-When the motor model is on, the native motor keeps the random sampling of `kf` and tau at reset, the asymmetric dynamics, the rps² thrust relation, RK4/Euler, and saturation. When it is off, only the kf sampling, the rps² thrust relation and the rotor speed limits are kept, and there is no response delay. Minimum-time planning always leaves a lead margin based on the tau range, so turning the motor model on or off does not change the reference trajectory. `max_thrust_rate` keeps the native field name/config value, but the source code applies the limit in the integration of the rps error, so it should not be read as a strict N/s limit just because of its name. The logs record the kf/tau that were actually sampled.
+Each rotor produces $T_i=k_{f,i} n_i^2$ in the same physics interval. The backend updates the native buffers directly. No actuator integrator or time-constant margin is used.
 
 The current upstream implementation has two initialization problems, and local workarounds are in place. First, the thruster may get a copy of the initial rps that has not been filled in yet when it is created. Second, reset writes rps into the N-valued target. The workaround is that the backend rebinds the initial rps at reset and overwrites the target with the real initial thrust before the first dynamics update. The official copy of `IsaacLab/` is not modified.
 
@@ -167,24 +167,24 @@ The range of application needs to be stated here: the current attitude controlle
 
 `prepare_step/finish_step` must be called in pairs. After any plugin or stepping failure, the same frame must not be retried, so that the controller state is not integrated twice; a full reset is needed in this case. When the simulation is paused the model does not advance, and when the simulation stops the run ends.
 
-## 6. Disturbances and aerodynamic extensions
+## 6. Wind-driven airframe load
 
-On by default:
+The wind field is the only environmental disturbance. The shared switch gates wind generation and airframe drag together. Mean flow, spatial gradient, gusts and optional OU turbulence determine $w_W(p,t)$ in m/s. The field advances once per physics step. Outside the wind window the air is still, so a moving vehicle still experiences drag when the model is enabled.
 
-- `ou_wrench`: Kidambi-style random disturbances d1/d2. The force acts on the center of mass in the world frame and the torque is in the body frame. Each is an OU process described by a mean, a per-axis standard deviation and a correlation time (stationary initialization, exact discretization, reproducible from `simulation.seed`). By default the force mean is [1,0,0] N, the standard deviation on each axis is 0.5 N, τ=1 s, and the torque is zero. This is a demonstration magnitude, not a calibrated value. In `helix.yaml`, which takes off from the ground, the disturbance starts when spin-up ends (2 s), so that the vehicle is not pushed along the ground.
+For body-to-world rotation $R$ and pressure-centre arm $r_B$ relative to the CoM, the body-frame air-relative point velocity is
 
-Implemented but off by default:
+$$
+u_B=R^T(v_W-w_W(p_W+Rr_B,t))+\omega_B\times r_B.
+$$
 
-- Constant force/torque in the world frame or body frame, start and end time windows, and application points relative to the center of mass or absolute in the world.
-- Uniform wind, spatial gradient, smooth or step gusts, and reproducible OU random wind (per world axis, or a single process along a custom direction; stationary initialization). The whole wind field has a start/end time window, and it appears at full strength when the window opens.
-- Wind on the rotors (`rotor_wind`), split in the body frame: wind along the rotor axis is converted into an equivalent rotor speed offset for each rotor and added after the motor model (thrust and reaction torque use kf·(RPS + offset)²); wind in the rotor disk plane acts as drag at the center of mass. Only the wind itself is counted, not the vehicle's own motion. The formulas and the sources of the coefficients are in configuration.md.
-- Linear matrix drag on relative wind speed, per-axis quadratic drag, angular rate drag, and a center-of-pressure arm.
+The resulting body force and CoM moment are
 
-When aerodynamics is enabled, the wind field must be written out; even for still air, `[0,0,0]` must be written. The drag calculation includes the `ω×r` velocity of the application point. Matrix damping is checked for dissipativity. Wind can put energy into the vehicle, so the total work in the world frame is not required to be always negative.
+$$
+F_B=-D u_B-q\odot |u_B|\odot u_B,\qquad
+M_B=r_B\times F_B-D_\omega\omega_B.
+$$
 
-For example, to add an extra crosswind, the identified drag parameters must be filled in as well as the wind speed, and the program does not provide a default such as a "typical drone coefficient"; the two `rotor_wind` coefficients also have no defaults and must be filled in explicitly with their source. Ground effect, rotor-rotor interference, induced flow, blade flapping, translational lift and similar effects do not have dedicated physical models yet. They will be added later through `EffectModel` or actuator plugins.
-
-The rotor gyroscopic torque is off by default (`vehicle.rotor_inertia_kg_m2: null`). It is computed as τg = ω × (J_r e3 Σ σ_i Ω_i) (arXiv 2609.12188, Eq. 7), where σ_i is taken from `rotor_directions` (the reaction torque sign) and Ω_i is the actual rotor speed at this step. J_r must be filled in to enable it; 3.5e-5 is a placeholder of the right order of magnitude estimated for an 8-inch propeller and needs to be replaced once it is measured. At reset the Isaac backend randomly samples kf for each motor from `thrust_const_range`. Unequal speeds on the four rotors mean the net rotor angular momentum does not cancel, and the gyroscopic torque can grow to the same order as the control torque (a minimum-time helix combined with mismatch and OU goes out of control), so kf should be fixed before enabling it.
+The simulation adds this load only once, without modifying rotor speeds or sampling a second random force. The controller observes changes through feedback. The optional rotor gyroscopic moment uses the current limited speeds and remains a separate vehicle effect. See [experiment setup](experiments.md).
 
 ## 7. Model mismatch
 
@@ -223,7 +223,7 @@ Video recording (`VideoHook`) is not connected to `MotionControlLoop` or the dyn
 
 `MultiViewRecorder` (`f_data/viz/video.py`) computes the sampling instants `index/fps` from integer frame indices, separately from `render_interval` and the wall-clock display throttling. Nothing is encoded while the cameras are being initialized or while waiting for input. Sampling starts at task t=0, images are taken at the physics step that reaches each sampling instant, and at the end only the sampling instants earlier than the end point are filled in. Each image is sent to both the separate MP4 files and `combined.mp4` at the same time, so the synchronized tiled video does not need time matching afterwards. The encoder uses streaming FFmpeg/H.264 ([imageio-ffmpeg provides the executable](https://github.com/imageio/imageio-ffmpeg)), so the raw frames of the whole experiment do not pile up in memory. `video_frames.jsonl` records the encoded frame index/video time/actual simulation sampling time; the finish/abort events record the frame count and encoding status of each file. On normal completion, simulation stop and exceptions (including Ctrl+C), the runner closes all hook resources in reverse order (cameras before encoders).
 
-By default the run results are written to `runs/<MMDD-HHMM>_<experiment>_<backend>[_video]/` (US Eastern time, `f_data/recording/naming.py`; `_2` is appended when the name already exists). The directory contains the config snapshot, the actual physical parameters, the schedule of task phases, the git commit, the command line and UTC start time, `telemetry.jsonl`, `basic.csv`, `telemetry_schema.json`, `metrics.json`, and the run card `README.md` generated from them (`f_data/evaluation/catalog.py`, also used by the `runs` summary table). The isaaclab backend also records the SHA256 of all local USD layers, and when recording succeeds it copies the tiled video to `runs/videos/<run directory name>.mp4`. By default one record is written per physics step (currently 200 Hz), including position, velocity, acceleration, the speeds of the four motors, force/torque and position error; the logs separate the desired value, the allocation result, the actual output of the native motors, the additional forces, and the net effect derived from the motion. The full fields and timing definitions are in [telemetry.md](telemetry.md).
+By default the run results are written to `runs/<MMDD-HHMM>_<experiment>_<backend>[_video]/` (US Eastern time, `f_data/recording/naming.py`; `_2` is appended when the name already exists). The directory contains the config snapshot, the actual physical parameters, the schedule of task phases, the git commit, the command line and UTC start time, `telemetry.jsonl`, `basic.csv`, `telemetry_schema.json`, `metrics.json`, and the run card `README.md` generated from them (`f_data/evaluation/catalog.py`, also used by the `runs` summary table). The isaaclab backend also records the SHA256 of all local USD layers, and when recording succeeds it copies the tiled video to `runs/videos/<run directory name>.mp4`. By default one record is written per physics step (currently 200 Hz), including position, velocity, acceleration, the speeds of the four motors, force/torque and position error; the logs separate the desired value, the allocation result, the thrust applied at each rotor, the additional forces, and the net effect derived from the motion. The full fields and timing definitions are in [telemetry.md](telemetry.md).
 
 The three-dimensional helix task is run with the following commands:
 
@@ -235,10 +235,10 @@ python -m isaac_drone run --backend isaaclab --config configs/03_tasks/helix.yam
 
 The start point is the real center of mass after reset. During the spin-up phase set by `vehicle.launch.spin_up_s`, the reference stays at the start point and the motor commands are scaled up by a smooth envelope. After that the reference goes through vertical takeoff in place, a constant-radius helix climb and a smooth deceleration, and finally holds at the end point indefinitely. The reference trajectory is C4 continuous and provides analytic fourth-order derivatives. The derivation and the constraints are explained in [spiral_math.md](spiral_math.md).
 
-Before running, the code checks hover feasibility under the actual thrust limits, the analytic maximum yaw rate, and the torque/tilt feasibility at the discrete reference sample points. These checks cannot replace a closed-loop test flight with finite motor response, contact and disturbances. `c_flight_control/l1_trajectory/completion.py` uses the real state at every physics step to check the continuous hover time, and a timeout failure is not overwritten by a state that arrives later. After the end point is reached normally, feedback control keeps running. `mission` in the JSONL gives the tolerances, the dwell time and the success/timeout status, and `finished.success` is the final result of the whole run.
+Before running, the code checks hover feasibility under the actual thrust limits, the analytic maximum yaw rate, and the torque/tilt feasibility at the discrete reference sample points. These checks cannot replace a closed-loop test flight with thrust saturation, contact and disturbances. `c_flight_control/l1_trajectory/completion.py` uses the real state at every physics step to check the continuous hover time, and a timeout failure is not overwritten by a state that arrives later. After the end point is reached normally, feedback control keeps running. `mission` in the JSONL gives the tolerances, the dwell time and the success/timeout status, and `finished.success` is the final result of the whole run.
 
 ## 9. Scope of verification
 
-The Version6 migration was checked against Version5 (`3e79fdb`) in separate headless Isaac Sim runs. Both used `configs/helix.yaml` (now `configs/03_tasks/helix.yaml`) with `effects.ou_wrench.enabled=false`. All previous telemetry values matched across 4,000 physics steps and the final event. The CSV files were byte-identical. Metrics matched apart from the run name. This check covers one specific task and environment.
+Earlier Isaac Sim comparisons predate the direct rotor commands and wind-only model. The current CPU regression covers a synthetic plant. Recheck the ARL vehicle in PhysX before drawing flight conclusions.
 
 The numerical fixture in `tests/support/` is used only for offline regression tests. Actual flight experiments run on Isaac Sim.

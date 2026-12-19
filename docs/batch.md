@@ -23,11 +23,10 @@ python batch.py --config configs/04_experiments/batch.yaml --output runs/hold-te
 python batch.py --config configs/04_experiments/batch.yaml --output runs/hold-test --resume
 ```
 
-也可以直接向单次实验配置传入 `--grid`。例如对两组增益分别测试三个环境随机种子，显式开启 OU 外力，预览六组实验。
+对两组增益分别测试三个风场种子，可以先预览六组实验。
 
 ```bash
-python -m isaac_drone sweep --config configs/04_experiments/helix.yaml \
-  --set uncertainty.enabled=true --set uncertainty.environment.ou_force=true \
+python -m isaac_drone sweep --config configs/04_experiments/helix_wind.yaml \
   --grid 'controller.position_kp=[[20,20,16],[18,18,16]]' \
   --grid 'seeds.environment=[0,1,2]' --dry-run
 ```

@@ -5,68 +5,23 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from support import native_thruster
 
 from isaac_drone.a_infrastructure.common.types import Wrench
 from isaac_drone.d_simulation.isaaclab.backend import ARLBackend, _collision_corners_b, override_native
-from isaac_drone.d_simulation.vehicle.motor import NativeRpsActuator, thrust_to_motor_speeds
-
-UPSTREAM_SOURCE = native_thruster.find_upstream_source()
-NATIVE_METHODS = (
-    native_thruster.load_upstream_methods(UPSTREAM_SOURCE) if UPSTREAM_SOURCE else native_thruster.TRANSCRIBED_METHODS
-)
-
+from isaac_drone.d_simulation.vehicle.parameters import thrust_to_motor_speeds
 
 CANONICAL = ["back_left_prop", "back_right_prop", "front_left_prop", "front_right_prop"]
 
 
-def make_actuator(indices, kf, initial_rps=None, bounds=(0.1, 10.0), scheme="rk4", discrete=False, rate=100000.0):
-    """Run the repository's actual integration method bodies with NumPy clamp.
-
-    This verifies reuse/maths without importing Isaac or claiming CUDA/PhysX
-    validation. Native tensor construction and GPU execution remain untested.
-    Without an upstream checkout the package's NumPy transcription is used;
-    test_transcription_matches_upstream_source then documents the skip.
-    """
-    methods = NATIVE_METHODS
+def make_actuator(indices, kf, initial_rps=None, bounds=(0.1, 10.0)):
     kf = np.asarray(kf, dtype=float).reshape(1, -1)
-    n = kf.shape[1]
-    initial = np.zeros_like(kf) if initial_rps is None else np.asarray(initial_rps).reshape(1, n)
-    actuator = types.SimpleNamespace(
-        cfg=types.SimpleNamespace(
-            thrust_range=bounds,
-            dt=0.005,
-            integration_scheme=scheme,
-            torque_to_thrust_ratio=0.07,
-            thruster_names_expr=CANONICAL,
-        ),
+    initial = np.zeros_like(kf) if initial_rps is None else np.asarray(initial_rps).reshape(kf.shape)
+    return types.SimpleNamespace(
+        cfg=types.SimpleNamespace(thrust_range=bounds, torque_to_thrust_ratio=0.07, thruster_names_expr=CANONICAL),
         thruster_indices=indices,
         thrust_const=kf,
         curr_thrust=kf * initial**2,
-        tau_inc_s=np.full((1, n), 0.06),
-        tau_dec_s=np.full((1, n), 0.005),
-        max_rate=np.full((1, n), rate),
-        rate_calls=0,
-        mixing_calls=0,
     )
-    for name in methods:
-        setattr(actuator, name, types.MethodType(methods[name], actuator))
-    native_rate = actuator.motor_model_rate
-
-    def counted_rate(error, mixing):
-        actuator.rate_calls += 1
-        return native_rate(error, mixing)
-
-    actuator.motor_model_rate = counted_rate
-    native_mixing = actuator.discrete_mixing_factor if discrete else actuator.continuous_mixing_factor
-
-    def counted_mixing(tau):
-        actuator.mixing_calls += 1
-        actuator.last_tau = tau.copy()
-        return native_mixing(tau)
-
-    actuator.mixing_factor_function = counted_mixing
-    return actuator
 
 
 def make_backend():
@@ -173,9 +128,7 @@ def test_motor_order_once_per_tick_and_external_wrench_is_added_once():
     external = Wrench([1, 2, 3], [0.1, 0.2, 0.3])
     command = np.array([200.0, 300.0, 400.0, 500.0])
     backend.apply_motor_speeds(command, external)
-    actuator = backend.robot.actuators["thrusters"]
-    assert actuator.mixing_calls == 1
-    assert actuator.rate_calls == 4  # Native RK4 stages, one motor tick.
+    np.testing.assert_allclose(backend.telemetry()["motor_speed_rps"], command)
     assert len(backend.submissions) == 1
     np.testing.assert_allclose(backend.robot.data.thrust_target, 1e-5 * np.array([[500, 200, 300, 400]]) ** 2)
     force, torque, positions = backend.submissions[0]
@@ -194,30 +147,7 @@ def test_motor_order_once_per_tick_and_external_wrench_is_added_once():
     assert not hasattr(backend.robot, "written_velocity")
     with pytest.raises(RuntimeError, match="twice"):
         backend.apply_motor_speeds(command, external)
-    assert actuator.mixing_calls == 1
-
-
-def test_rotor_speed_offsets_scale_prop_forces_and_reaction_torques_after_the_motor_model():
-    backend = make_backend()
-    offsets = np.array([20.0, -20.0, 0.0, 10.0])
-    backend.apply_motor_speeds(np.full(4, 300.0), Wrench.zero(), rotor_speed_offset_rps=offsets)
-    result = backend.telemetry()
-    speeds = np.asarray(result["motor_speed_rps"])
-    expected = 1e-5 * (speeds + offsets) ** 2
-    np.testing.assert_allclose(result["applied_thrust_n"], expected)
-    np.testing.assert_allclose(result["rotor_speed_effective_rps"], speeds + offsets)
-    np.testing.assert_allclose(result["motor_state_thrust_n"], 1e-5 * speeds**2)  # motor state without wind
-    np.testing.assert_allclose(result["motor_wrench_b"], backend.allocation_matrix_b @ expected)
-    force, torque, _ = backend.submissions[0]
-    for motor, body_id in enumerate([2, 1, 3, 4]):
-        np.testing.assert_allclose(force[0, body_id], [0, 0, expected[motor]], rtol=1e-6)
-        np.testing.assert_allclose(
-            torque[0, body_id], [0, 0, backend._rotor_directions[motor] * 0.07 * expected[motor]], rtol=1e-6
-        )
-    backend.reset()
-    result = backend.telemetry()
-    np.testing.assert_array_equal(result["rotor_speed_offset_rps"], 0)
-    np.testing.assert_allclose(result["applied_thrust_n"], 1e-5 * np.asarray(result["motor_speed_rps"]) ** 2)
+    assert len(backend.submissions) == 1
 
 
 def test_wrench_submission_uses_backend_order_and_shift_to_root_body_com():
@@ -311,9 +241,8 @@ def test_motor_speed_uses_each_sampled_coefficient_and_direct_rps_state():
     np.testing.assert_allclose(result["motor_thrust_coefficient_n_per_rps2"], [2e-5, 4e-5, 8e-5, 1e-5])
     np.testing.assert_allclose(result["commanded_motor_speed_rps"], [100, 200, 300, 400])
     np.testing.assert_allclose(result["motor_wrench_b"], backend.allocation_matrix_b @ [0.2, 1.6, 7.2, 1.6])
-    assert result["motor_speed_source"] == "direct_rps_state_integrated_with_native_motor_rate_and_rk4_or_euler"
+    assert result["motor_speed_source"] == "instantaneous_limited_rps"
     assert result["motor_speed_is_encoder_measurement"] is False
-    assert actuator.mixing_calls == 0
 
 
 def test_motor_speed_maps_multiple_actuator_groups_and_per_group_limits():
@@ -322,7 +251,7 @@ def test_motor_speed_maps_multiple_actuator_groups_and_per_group_limits():
         "first": make_actuator(np.array([2, 0]), [0.002, 0.001], [20, 25], bounds=(0.1, 1.0)),
         "second": make_actuator(slice(1, 4, 2), [0.003, 0.004], [10, 30], bounds=(0.2, 5.0)),
     }
-    backend._initialize_speed_actuators()
+    backend._initialize_rotors()
     backend._extract_geometry()
     result = backend.telemetry()
     np.testing.assert_allclose(result["motor_speed_rps"], [10, 20, 30, 25])
@@ -337,9 +266,7 @@ def test_motor_speed_maps_multiple_actuator_groups_and_per_group_limits():
     np.testing.assert_allclose(
         result["commanded_motor_speed_rps"], [0, np.sqrt(1 / 0.002), np.sqrt(0.2 / 0.004), np.sqrt(1 / 0.001)]
     )
-    for actuator in backend.robot.actuators.values():
-        assert actuator.mixing_calls == 1
-        assert actuator.rate_calls == 4
+    np.testing.assert_allclose(result["motor_speed_rps"], result["commanded_motor_speed_rps"])
     assert result["actuators"]["first"]["thruster_names"] == ["back_right_prop", "front_right_prop"]
     assert result["actuators"]["second"]["thruster_indices"] == [1, 3]
 
@@ -358,7 +285,6 @@ def test_motor_telemetry_reset_direct_speeds_clears_submission_and_supports_zero
     np.testing.assert_allclose(result["applied_force_b_n"], 0)
     np.testing.assert_allclose(result["applied_torque_b_nm"], 0)
     np.testing.assert_allclose(backend.robot.written_pose[0, :3], [4, 5, 0.251])
-    assert actuator.mixing_calls == 1
     assert result["applied_thrust_n"][0] == 0
 
 
@@ -396,8 +322,6 @@ def test_motor_speed_rejects_incomplete_or_overlapping_groups():
     incomplete = types.SimpleNamespace(
         thruster_indices=[0, 1],
         cfg=actuator.cfg,
-        tau_inc_s=actuator.tau_inc_s[:, :2],
-        tau_dec_s=actuator.tau_dec_s[:, :2],
         thrust_const=actuator.thrust_const[:, :2],
         curr_thrust=actuator.curr_thrust[:, :2],
     )
@@ -467,71 +391,16 @@ def test_native_acceleration_property_is_read_once_and_invalid_values_are_unavai
     assert result["linear_acceleration_source"] == "unavailable_invalid_native_body_acceleration_or_mass"
 
 
-@pytest.mark.parametrize("scheme", ["rk4", "euler"])
-@pytest.mark.parametrize("discrete", [False, True])
-def test_speed_dynamics_reuse_native_rise_fall_and_integration(scheme, discrete):
-    motor = make_actuator([0], [1e-5], scheme=scheme, discrete=discrete)
-    adapter = NativeRpsActuator(motor, np.zeros((1, 1)))
-    adapter.step([[300.0]])
-    step_fraction = motor.cfg.dt / (0.06 + motor.cfg.dt if discrete else 0.06)
-    gain = (
-        step_fraction
-        if scheme == "euler"
-        else step_fraction - step_fraction**2 / 2 + step_fraction**3 / 6 - step_fraction**4 / 24
-    )
-    np.testing.assert_allclose(adapter.rps, [[300 * gain]])
-    np.testing.assert_allclose(motor.last_tau, 0.06)
-    rising = adapter.rps.copy()
-    assert 0 < float(motor.curr_thrust[0, 0]) < 0.1  # no invented running-min force during spin-up
-    adapter.step([[0.0]])
-    np.testing.assert_allclose(motor.last_tau, 0.005)
-    assert np.all(adapter.rps >= 0) and np.all(adapter.rps < rising)
-    np.testing.assert_allclose(motor.curr_thrust, motor.thrust_const * adapter.rps**2)
-    assert motor.mixing_calls == 2
-    assert motor.rate_calls == (8 if scheme == "rk4" else 2)
-    assert adapter.target_rps[0, 0] == 0
-
-
-def test_speed_limits_rate_limit_and_zero_shutdown_are_distinct():
-    motor = make_actuator([0, 1, 2], [1e-5, 2e-5, 4e-5], rate=10.0)
-    adapter = NativeRpsActuator(motor, np.zeros((1, 3)))
-    adapter.step([[0.0, 1.0, 100000.0]])
-    np.testing.assert_allclose(adapter.target_rps, [[0, np.sqrt(0.1 / 2e-5), np.sqrt(10 / 4e-5)]])
-    np.testing.assert_allclose(adapter.rps, [[0, 0.05, 0.05]])
-    assert motor.curr_thrust[0, 0] == 0
-    with pytest.raises(ValueError, match="nonnegative"):
-        adapter.step([[-1, 0, 0]])
-    with pytest.raises(ValueError):
-        adapter.step([[np.nan, 0, 0]])
-
-
-def test_motor_model_off_sets_speed_to_the_limited_command_without_integration():
-    motor = make_actuator([0, 1, 2], [1e-5, 2e-5, 4e-5], rate=10.0)
-    adapter = NativeRpsActuator(motor, np.zeros((1, 3)), dynamics=False)
-    adapter.step([[0.0, 1.0, 100000.0]])
-    limited = [[0, np.sqrt(0.1 / 2e-5), np.sqrt(10 / 4e-5)]]
-    np.testing.assert_allclose(adapter.target_rps, limited)
-    np.testing.assert_allclose(adapter.rps, limited)  # no lag and no rate limit within the step
-    np.testing.assert_allclose(motor.curr_thrust, motor.thrust_const * adapter.rps**2)
-    assert motor.mixing_calls == 0 and motor.rate_calls == 0
-    adapter.step([[0.0, 0.0, 0.0]])
-    np.testing.assert_array_equal(adapter.rps, np.zeros((1, 3)))  # zero stops immediately
-    with pytest.raises(ValueError, match="nonnegative"):
-        adapter.step([[-1, 0, 0]])
-
-
-def test_backend_honours_the_motor_model_switch():
+def test_direct_step_response_clips_then_stops_immediately():
     backend = make_backend()
-    backend.config["vehicle"]["motor_model_enabled"] = False
-    backend._initialize_speed_actuators()
-    backend.apply_motor_speeds([200.0, 300.0, 400.0, 500.0], Wrench.zero())
-    result = backend.telemetry()
-    np.testing.assert_allclose(result["motor_speed_rps"], result["commanded_motor_speed_rps"])
-    np.testing.assert_allclose(result["applied_thrust_n"], result["native_clipped_thrust_target_n"])
-    assert result["motor_model_enabled"] is False
-    assert result["motor_speed_source"] == "direct_rps_state_set_to_limited_command_each_step_motor_model_off"
-    assert backend.robot.actuators["thrusters"].mixing_calls == 0
-    assert make_backend().telemetry()["motor_model_enabled"] is True  # bare configs keep the native dynamics
+    for i, command in enumerate(([1.0, 0, 300, 2000], [500.0] * 4, [0.0] * 4)):
+        backend.robot.data._sim_timestamp = i * 0.005
+        backend.apply_motor_speeds(command, Wrench.zero())
+        expected = np.where(np.array(command) == 0, 0, np.clip(command, 100, 1000))
+        rec = backend.telemetry()
+        np.testing.assert_allclose(rec["motor_speed_rps"], expected)
+        np.testing.assert_allclose(rec["applied_thrust_n"], 1e-5 * expected**2)
+        assert "rotor_speed_offset_rps" not in rec and "motor_model_enabled" not in rec
 
 
 def test_thrust_to_rps_is_pure_per_motor_and_preserves_off():
@@ -635,27 +504,3 @@ def test_ground_launch_audits_physics_plane_height_not_visual_mesh():
     plane.AddRotateXOp().Set(10.0)
     with pytest.raises(ValueError, match="horizontal physical"):
         _ground_plane_height_m(stage, "/Ground")
-
-
-@pytest.mark.skipif(UPSTREAM_SOURCE is None, reason="Isaac Lab checkout not found (set ISAACLAB_PATH)")
-def test_transcription_matches_upstream_source():
-    upstream = native_thruster.load_upstream_methods(UPSTREAM_SOURCE)
-    rng = np.random.default_rng(0)
-    for name in ("rk4", "euler"):
-        fake = types.SimpleNamespace(cfg=types.SimpleNamespace(dt=0.005), max_rate=np.full((1, 4), 50.0))
-        error, tau = rng.normal(0, 200, (1, 4)), rng.uniform(0.004, 0.09, (1, 4))
-        results = []
-        for methods in (upstream, native_thruster.TRANSCRIBED_METHODS):
-            bound = {key: types.MethodType(func, fake) for key, func in methods.items()}
-            fake.motor_model_rate = bound["motor_model_rate"]
-            mixing = bound["discrete_mixing_factor"](tau)
-            results.append(
-                (
-                    mixing,
-                    bound["continuous_mixing_factor"](tau),
-                    bound["rk4_integration"](error, mixing),
-                    bound["motor_model_rate"](error, mixing),
-                )
-            )
-        for expected, actual in zip(*results):
-            np.testing.assert_allclose(actual, expected, rtol=0, atol=0, err_msg=name)

@@ -37,35 +37,19 @@ def _norm(vector):
     return None if vector is None else float(np.linalg.norm(vector))
 
 
-def _effect_fields(effects, rotor_speed_offset_rps, motor_speed, backend_telemetry) -> dict:
-    """Wind, rotor-wind and OU-wrench signals of this interval; None where the model is not configured."""
+def _effect_fields(effects) -> dict:
+    """Wind velocity and the single resulting aerodynamic load."""
     effects = {} if effects is None else effects
     if not isinstance(effects, Mapping):
         raise TypeError("effects diagnostics must be a mapping")
     wind = _optional_vector(effects, "wind_w_m_s", 3)
-    offset = (
-        None if rotor_speed_offset_rps is None else finite_array(rotor_speed_offset_rps, (4,), "rotor_speed_offset_rps")
-    )
-    effective = None
-    if offset is not None:
-        effective = _optional_vector(backend_telemetry, "rotor_speed_effective_rps", 4)
-        if effective is None and motor_speed is not None:
-            effective = np.maximum(motor_speed + offset, 0.0)
     return {
         "wind_w_m_s": wind,
         "wind_mean_w_m_s": _optional_vector(effects, "wind_mean_w_m_s", 3),
         "wind_turbulence_w_m_s": _optional_vector(effects, "wind_turbulence_w_m_s", 3),
         "wind_speed_m_s": _norm(wind),
-        "rotor_axial_wind_m_s": _optional_vector(effects, "rotor_axial_wind_m_s", 4),
-        "rotor_speed_offset_rps": offset,
-        "rotor_speed_offset_rpm": None if offset is None else offset * 60.0,
-        "rotor_speed_effective_rps": effective,
-        "rotor_speed_effective_rpm": None if effective is None else effective * 60.0,
         "force_wind_drag_b_n": _optional_vector(effects, "force_wind_drag_b_n", 3),
-        "force_ou_w_n": _optional_vector(effects, "force_ou_w_n", 3),
-        "force_ou_mean_w_n": _optional_vector(effects, "force_ou_mean_w_n", 3),
-        "torque_ou_b_nm": _optional_vector(effects, "torque_ou_b_nm", 3),
-        "torque_ou_mean_b_nm": _optional_vector(effects, "torque_ou_mean_b_nm", 3),
+        "torque_wind_drag_b_nm": _optional_vector(effects, "torque_wind_drag_b_nm", 3),
     }
 
 
@@ -84,14 +68,10 @@ def build_basic_record(
     desired_angular_velocity_d=None,
     motor_command_rps=None,
     effects=None,
-    rotor_speed_offset_rps=None,
 ) -> dict:
     """Build one completed-physics-interval record in explicit SI units.
 
-    ``effects`` holds the EffectsPipeline diagnostics of this interval (wind at
-    the CoM and its parts, the rotor-wind drag and axial wind, the OU force and
-    torque); ``rotor_speed_offset_rps`` the wind's equivalent rotor-speed
-    offsets. Fields of models that are not configured stay None.
+    Wind at the CoM and body drag are recorded only when the wind path is enabled.
 
     Position, velocity and motor speed are actual simulation quantities. The
     target is the control reference held over this interval, sampled at
@@ -104,7 +84,7 @@ def build_basic_record(
     desired attitude R_d and desired-body rate; the rate is rotated into the
     endpoint body axes, as the controller does. Motor speed, rotor thrust and
     body force/torque ideals are the commands for this interval, compared with
-    the motor model's output. Omitted ideals leave their fields None.
+    the limited rotor output. Omitted ideals leave their fields None.
 
     Acceleration is Δv_world/Δt, including gravity/contact effects reflected in
     the motion. Mean net force is m Δv_world/Δt. Mean net torque is
@@ -228,7 +208,7 @@ def build_basic_record(
         "torque_error_b_nm": torque_error,
         "torque_error_norm_nm": _norm(torque_error),
     }
-    result.update(_effect_fields(effects, rotor_speed_offset_rps, motor_speed, backend_telemetry))
+    result.update(_effect_fields(effects))
     for key, value in result.items():
         if isinstance(value, np.ndarray) and not np.isfinite(value).all():
             raise FloatingPointError(f"Non-finite derived flight signal: {key}")

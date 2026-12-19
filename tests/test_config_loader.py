@@ -24,17 +24,16 @@ def test_merge_recurses_replaces_lists_and_switches_kind_wholesale():
 
 def test_helix_config_extends_base_and_only_states_differences():
     base, helix = load_config(DEFAULT_CONFIG), load_config(HELIX_CONFIG)
-    assert helix["scene"] == base["scene"] and helix["effects"]["ou_wrench"]["start_time_s"] == 2.0
+    assert helix["scene"] == base["scene"]
     assert helix["effects"]["wind"]["start_time_s"] == 2.0  # disturbances start after the spin-up
-    for name in ("ou_wrench", "wind"):
-        helix["effects"][name]["start_time_s"] = base["effects"][name]["start_time_s"]
+    helix["effects"]["wind"]["start_time_s"] = base["effects"]["wind"]["start_time_s"]
     assert helix["effects"] == base["effects"]
     assert helix["controller"]["attitude_kp"] == base["controller"]["attitude_kp"]
     assert helix["controller"]["position_kp"] == [20.0, 20.0, 16.0]
-    for config in (base, helix):  # P, I and D all on; motor model and model mismatch off
+    for config in (base, helix):  # P, I and D all on; model mismatch off
         assert config["controller"]["kind"] == "geometric"
         assert all(min(config["controller"][key]) > 0 for key in ("position_kp", "position_ki", "velocity_kd"))
-        assert config["vehicle"]["motor_model_enabled"] is False
+        assert "motor_model_enabled" not in config["vehicle"]
         assert config["model_mismatch"] == {
             "mass_ratio": 1.0,
             "inertia_ratio": [1.0, 1.0, 1.0],
@@ -82,8 +81,8 @@ def test_legacy_paths_preserve_task_and_experiment_behavior(tmp_path):
     old_experiment = CONFIG_DIR / "experiments/helix.yaml"
     assert load_config(old_task) == load_config(HELIX_CONFIG)
     assert load_config(old_experiment) == load_config(EXPERIMENT_CONFIG.with_name("helix.yaml"))
-    assert load_config(old_task)["effects"]["ou_wrench"]["enabled"]
-    assert not load_config(old_experiment)["effects"]["ou_wrench"]["enabled"]
+    assert not load_config(old_task)["effects"]["wind"]["enabled"]
+    assert not load_config(old_experiment)["effects"]["wind"]["enabled"]
     custom = tmp_path / "custom.yaml"
     custom.write_text(f"extends: {old_experiment}\nsimulation:\n  seed: 55\n")
     assert load_config(custom)["simulation"]["seed"] == 55

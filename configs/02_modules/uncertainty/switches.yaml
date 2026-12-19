@@ -24,12 +24,6 @@ uncertainty:
     vibration: false
     measurement_delay: false
   environment:
-    ou_force: false
-    ou_torque: false
-    wind: false
-    aerodynamic: false
-    rotor_wind: false
-    disturbances: false
-  actuator:                  # 电机实际参数的随机采样，独立于 motor_model_enabled
+    wind: false              # 一起启用风速场和机身气动力
+  actuator:
     thrust_coefficient: false
-    motor_time_constant: false

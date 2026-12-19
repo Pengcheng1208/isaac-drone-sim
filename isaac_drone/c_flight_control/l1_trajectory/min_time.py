@@ -13,12 +13,6 @@ The reserve on both sides is left to feedback: no thrust would remain for
 correcting errors if the plan itself used the full range. The configured
 ``limits`` (max tilt, acceleration and yaw rate) are respected too.
 
-First-order motor lag is included: for the rotor to actually produce f(t),
-its command must lead by about tau * df/dt, so ``f + tau * df/dt`` (tau_up
-while rising, tau_down while falling; df/dt from consecutive samples) must
-also stay in the band. Without this, short ramps demand thrust changes the
-motors cannot follow and the vehicle falls behind the reference.
-
 Like ``validate_trajectory_feasibility`` this is a sampled rigid-body feedforward
 screen, not a proof: disturbances and tracking errors are not included, and a
 sample grid can miss peaks between samples.
@@ -58,22 +52,19 @@ class _PhaseLimits:
         band_upper,
         max_tilt,
         max_acceleration,
-        motor_time_constants_s,
     ):
         self.setpoint = setpoint
         self.mass, self.inertia, self.gravity = mass, inertia, gravity
         self.allocation_inverse = allocation_inverse
         self.band_lower, self.band_upper = band_lower, band_upper
         self.max_tilt, self.max_acceleration = max_tilt, max_acceleration
-        self.tau_up, self.tau_down = motor_time_constants_s
 
     def _outside(self, rotors) -> bool:
         return bool(np.any(rotors < self.band_lower) or np.any(rotors > self.band_upper))
 
     def feasible(self, samples) -> bool:
         """``samples`` yields (time [s], progress) in time order, either direction."""
-        previous = None
-        for time, progress in samples:
+        for _, progress in samples:
             reference = self.setpoint(progress)
             if self.max_acceleration is not None and np.linalg.norm(reference.acceleration_w) > self.max_acceleration:
                 return False
@@ -83,12 +74,6 @@ class _PhaseLimits:
             rotors = self.allocation_inverse @ np.r_[thrust, torque]
             if self._outside(rotors):
                 return False
-            if previous is not None and time != previous[0]:
-                slope = (rotors - previous[1]) / (time - previous[0])
-                lead = 0.5 * (rotors + previous[1]) + np.where(slope > 0, self.tau_up, self.tau_down) * slope
-                if self._outside(lead):
-                    return False
-            previous = time, rotors
         return True
 
 
@@ -213,13 +198,11 @@ def plan_minimum_time(
     allocation_matrix_b: np.ndarray,
     lower_thrust_n: np.ndarray,
     upper_thrust_n: np.ndarray,
-    motor_time_constants_s: tuple[float, float] = (0.0, 0.0),
 ) -> dict:
     """Assign minimum-time laws to the trajectory's null-duration segments.
 
     The trajectory must already be reset to the actual initial state. Inputs
-    are the same actual vehicle quantities used by validate_trajectory_feasibility,
-    plus the slowest (rising, falling) first-order motor time constants [s].
+    are the same vehicle quantities used by validate_trajectory_feasibility.
     """
     phases = trajectory.planned_phases
     if not phases:
@@ -250,9 +233,6 @@ def plan_minimum_time(
             f"Hover thrusts {hover.tolist()} N lie outside the planning band "
             f"[{band_lower.tolist()}, {band_upper.tolist()}] N; raise thrust_utilization"
         )
-    tau_up, tau_down = (finite_scalar(value, "motor time constant") for value in motor_time_constants_s)
-    if tau_up < 0 or tau_down < 0:
-        raise ValueError("Motor time constants must be nonnegative")
     segments = {segment.name: segment for segment in trajectory.segments}
     laws, report = {}, {}
     for phase in phases:
@@ -267,7 +247,6 @@ def plan_minimum_time(
             band_upper,
             limits.max_tilt_rad,
             limits.max_acceleration_m_s2,
-            (tau_up, tau_down),
         )
         yaw_per_progress = abs(segment.yaw_change_rad)
         rate_cap = limits.max_yaw_rate_rad_s / yaw_per_progress if yaw_per_progress > 0 else math.inf
@@ -279,10 +258,9 @@ def plan_minimum_time(
         "thrust_utilization": utilization,
         "planning_band_n": [band_lower.tolist(), band_upper.tolist()],
         "hover_thrusts_n": hover.tolist(),
-        "motor_time_constants_s": [tau_up, tau_down],
         "phases": report,
         "limitations": [
-            "Sampled ideal-tracking feedforward with first-order motor lag only; feedback errors "
+            "Sampled ideal-tracking feedforward with direct rotor commands. Feedback errors "
             "and disturbances use the reserve outside the band, which is not proven sufficient."
         ],
     }

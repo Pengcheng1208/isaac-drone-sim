@@ -341,7 +341,6 @@ def _validate_vehicle(vehicle, scene):
         "rotor_directions",
         "rotor_direction_source",
         "rotor_inertia_kg_m2",
-        "motor_model_enabled",
         "thrusters",
         "initial_state",
         "launch",
@@ -349,7 +348,6 @@ def _validate_vehicle(vehicle, scene):
         "usd_overrides",
     }
     _keys(vehicle, fields, fields, "vehicle")
-    _boolean(vehicle["motor_model_enabled"], "vehicle.motor_model_enabled")
     if vehicle["name"] != "arl_robot_1":
         raise ConfigurationError("This configuration supports ARL-Robot-1 only")
     for key in ("asset_path", "prim_path"):
@@ -411,27 +409,18 @@ def _validate_thrusters(thrusters):
         "thruster_names_expr",
         "thrust_range",
         "thrust_const_range",
-        "tau_inc_range",
-        "tau_dec_range",
         "torque_to_thrust_ratio",
-        "max_thrust_rate",
-        "use_discrete_approximation",
-        "integration_scheme",
     }
     _keys(thrusters, fields, fields, "vehicle.thrusters")
     if thrusters["thruster_names_expr"] != ROTOR_ORDER:
         raise ConfigurationError("ARL action order must be back_left, back_right, front_left, front_right")
-    for field in ("thrust_range", "thrust_const_range", "tau_inc_range", "tau_dec_range"):
+    for field in ("thrust_range", "thrust_const_range"):
         bounds = _array(thrusters[field], (2,), f"vehicle.thrusters.{field}")
         if bounds[1] < bounds[0] or bounds[0] < 0 or (field != "thrust_range" and bounds[0] == 0):
             raise ConfigurationError(f"{field} must have ordered positive endpoints (minimum thrust may be zero)")
     if thrusters["thrust_range"][1] <= 0:
         raise ConfigurationError("maximum thrust must be positive")
     _number(thrusters["torque_to_thrust_ratio"], "torque_to_thrust_ratio", nonnegative=True)
-    _number(thrusters["max_thrust_rate"], "max_thrust_rate", positive=True)
-    _boolean(thrusters["use_discrete_approximation"], "use_discrete_approximation")
-    if thrusters["integration_scheme"] not in ("rk4", "euler"):
-        raise ConfigurationError("integration_scheme must be rk4 or euler")
 
 
 def _validate_allocation(alloc):

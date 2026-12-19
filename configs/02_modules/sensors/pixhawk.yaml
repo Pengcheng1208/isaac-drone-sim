@@ -1,5 +1,5 @@
 sensors:                        # 由每个物理步的真值合成传感器读数，记录在 telemetry.jsonl 的 sensors 字段；误差模型复刻 MATLAB imuSensor / altimeterSensor / gpsSensor
-  enabled: true                 # 关掉则不生成读数；随机数流独立于风场/OU 扰动，开关传感器不改变飞行结果。没有本段的旧配置默认关闭
+  enabled: true                 # 关掉则不生成读数；随机数流独立于风场扰动，开关传感器不改变飞行结果。没有本段的旧配置默认关闭
   imu:                          # ICM-42688-P（Pixhawk 6C）；装在 base_link 原点，杆臂 r = −com_b 自动计算
     enabled: true
     rate_hz: 200                # 采样率必须整除物理步频 1/dt

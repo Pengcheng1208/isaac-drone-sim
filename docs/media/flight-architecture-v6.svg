@@ -67,7 +67,7 @@
 <path d="M-28 -11h34a10 10 0 1 0 -10 -10M-28 0h46a8 8 0 1 0 -7 -11M-22 11h22a9 9 0 1 1 -9 9" stroke="#A35814" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
 </g>
 <text x="1528" y="224" fill="#A35814" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="27" letter-spacing="0" text-anchor="start">环境扰动</text>
-<text x="1528" y="261" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">OU 外力与力矩，默认关闭</text>
+<text x="1528" y="261" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">风场与机身阻力，默认关闭</text>
 </g>
 <g id="flight-loop" transform="translate(0 0) scale(1)">
 <text x="64" y="351" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="31" letter-spacing="0" text-anchor="start">飞控闭环</text>
@@ -206,7 +206,7 @@
 <ellipse cx="-18" cy="11" rx="3" ry="3" stroke="none" stroke-width="2" fill="#5DE1CF"/>
 <ellipse cx="-9" cy="12" rx="3" ry="3" stroke="none" stroke-width="2" fill="#5DE1CF"/>
 </g>
-<text x="1669" y="640" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="middle">电机执行与刚体动力学</text>
+<text x="1669" y="640" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="middle">旋翼推力与刚体动力学</text>
 <path d="M1669 672V727H740 Q722 727 722 709V675" stroke="#007C73" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
 <g transform="translate(722 675) rotate(-90)">
 <path d="M-11 -7L0 0L-11 7" stroke="#007C73" stroke-width="4.4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
@@ -282,7 +282,7 @@
 <path d="M-11 -7L0 0L-11 7" stroke="#69509D" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
 </g>
 <text x="65" y="1248" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="19" letter-spacing="0" text-anchor="start">默认实验配置</text>
-<text x="221" y="1248" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="19" letter-spacing="0" text-anchor="start">configs/experiments/default.yaml    ·    模型失配、测量噪声和随机扰动默认关闭</text>
+<text x="221" y="1248" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="19" letter-spacing="0" text-anchor="start">configs/04_experiments/default.yaml    ·    模型失配、测量噪声和随机扰动默认关闭</text>
 <text x="1856" y="1248" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="18" letter-spacing="1.6" text-anchor="end">V6    /    ARL-ROBOT-1</text>
 </g>
 </svg>

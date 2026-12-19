@@ -35,7 +35,7 @@ class BasicField:
 _END = "Endpoint at sample_time_s, after the physics step"
 _START = "Actuation for the interval beginning at step_start_time_s"
 _MOTOR_START = (
-    "After the native motor update, used for the physics interval beginning at "
+    "Limited rotor command used for the physics interval beginning at "
     "step_start_time_s; read back after the completed step"
 )
 _INTERVAL = "Average over [step_start_time_s, sample_time_s] of length interval_dt_s"
@@ -352,7 +352,7 @@ BASIC_FIELDS = (
         "rev/s",
         "rotor magnitude",
         _MOTOR_START,
-        "Direct integrated motor speed state; see motor_speed_source",
+        "Direct limited rotor speed, see motor_speed_source",
         "Magnitude in fixed BL, BR, FL, FR order; not an encoder measurement and no rotor spin sign.",
         _ROTORS,
     ),
@@ -385,8 +385,8 @@ BASIC_FIELDS = (
         "rev/s",
         "rotor magnitude",
         _START,
-        "RPS command sent to the motor model after allocation, startup envelope and running limits",
-        "Ideal rotor speed for this interval; the motor model, when enabled, lags behind it.",
+        "Speed after allocation, startup envelope and running limits",
+        "Rotor command for this physics interval.",
         _ROTORS,
     ),
     _vector(
@@ -408,7 +408,7 @@ BASIC_FIELDS = (
         "rotor magnitude",
         _MOTOR_START,
         "motor_speed_command_rps - motor_speed_rps",
-        "Positive means the rotor is slower than commanded (spin-up lag).",
+        "Requested minus applied rotor speed.",
         _ROTORS,
     ),
     _vector(
@@ -440,8 +440,7 @@ BASIC_FIELDS = (
         "N",
         "along each configured rotor thrust axis",
         _MOTOR_START,
-        "Thrust applied to each prop body this interval: the native motor state, or k_f * (rps + wind offset)^2 "
-        "with wind on the rotors",
+        "Thrust applied to each propeller is k_f times limited speed squared",
         "Fixed BL, BR, FL, FR order; unavailable values remain blank rather than copied from commands.",
         _ROTORS,
     ),
@@ -453,7 +452,7 @@ BASIC_FIELDS = (
         "along each configured rotor thrust axis",
         _MOTOR_START,
         "motor_thrust_command_n - motor_thrust_applied_n",
-        "Per-rotor thrust shortfall caused by motor dynamics and, if configured, wind on the rotors.",
+        "Difference between requested and applied thrust per rotor.",
         _ROTORS,
     ),
 )
@@ -468,7 +467,7 @@ def _wrench_fields():
         ),
         "allocated": (
             "Allocation matrix applied to allocated motor thrust commands",
-            "Allocated command before native motor dynamics; may differ from actual submitted motor force.",
+            "Allocated command before launch scaling and rotor limits.",
         ),
         "motor": (
             "This interval's native motor/thruster state and resolved configured geometry",
@@ -544,7 +543,7 @@ def _wrench_fields():
                 "body at step_start_time_s",
                 _MOTOR_START,
                 "force_command_b_n - force_motor_b_n",
-                "Requested minus motor-produced force: allocation saturation plus motor lag (if enabled). "
+                "Requested minus motor-produced force including allocation and launch scaling. "
                 "Not a gravity/contact balance.",
             ),
             _scalar(
@@ -562,7 +561,7 @@ def _wrench_fields():
                 "body at step_start_time_s, about CoM",
                 _MOTOR_START,
                 "torque_command_b_nm - torque_motor_b_nm",
-                "Requested minus motor-produced torque: allocation saturation plus motor lag (if enabled).",
+                "Requested minus motor-produced torque including allocation and launch scaling.",
             ),
             _scalar(
                 "torque_error_norm_nm",
@@ -580,7 +579,7 @@ _EFFECTS = "EffectsPipeline state used for the physics interval beginning at ste
 
 
 def _effect_fields():
-    """Wind, wind-on-rotor and OU-wrench signals; blank when that model is not configured."""
+    """Wind and the resulting body load, blank when disabled."""
     return (
         _vector(
             "wind_w_m_s",
@@ -614,61 +613,6 @@ def _effect_fields():
         ),
         _scalar("wind_speed_m_s", "m/s", _START, "Euclidean norm of wind_w_m_s", "Wind speed at the CoM."),
         _vector(
-            "rotor_axial_wind_m_s",
-            "rotor_axial_wind",
-            "m_s",
-            "m/s",
-            "along each rotor thrust axis",
-            _START,
-            _EFFECTS,
-            "Wind component along each rotor's thrust axis at that rotor; positive is an updraft through the disk.",
-            _ROTORS,
-        ),
-        _vector(
-            "rotor_speed_offset_rps",
-            "rotor_speed_offset",
-            "rps",
-            "rev/s",
-            "rotor magnitude",
-            _START,
-            _EFFECTS,
-            "Wind's equivalent rotor-speed offset added after the motor model: c/2 * hover speed * axial wind.",
-            _ROTORS,
-        ),
-        _vector(
-            "rotor_speed_offset_rpm",
-            "rotor_speed_offset",
-            "rpm",
-            "rev/min",
-            "rotor magnitude",
-            _START,
-            "rotor_speed_offset_rps * 60",
-            "Equivalent rotor-speed offset in rev/min.",
-            _ROTORS,
-        ),
-        _vector(
-            "rotor_speed_effective_rps",
-            "rotor_speed_effective",
-            "rps",
-            "rev/s",
-            "rotor magnitude",
-            _MOTOR_START,
-            "motor_speed_rps + rotor_speed_offset_rps, not below zero",
-            "Equivalent speed whose k_f * speed^2 is the thrust applied with wind on the rotors; not a motor state.",
-            _ROTORS,
-        ),
-        _vector(
-            "rotor_speed_effective_rpm",
-            "rotor_speed_effective",
-            "rpm",
-            "rev/min",
-            "rotor magnitude",
-            _MOTOR_START,
-            "rotor_speed_effective_rps * 60",
-            "Equivalent rotor speed with wind in rev/min.",
-            _ROTORS,
-        ),
-        _vector(
             "force_wind_drag_b_n",
             "force_wind_drag_b",
             "n",
@@ -676,47 +620,17 @@ def _effect_fields():
             "body at step_start_time_s",
             _START,
             _EFFECTS,
-            "In-plane rotor-disk wind drag applied at the CoM; included in force_disturbance_b_n.",
+            "Aerodynamic force evaluated at the pressure centre, included in the disturbance.",
         ),
         _vector(
-            "force_ou_w_n",
-            "force_ou_w",
-            "n",
-            "N",
-            "world",
-            _START,
-            _EFFECTS,
-            "OU random force at the CoM as applied (mean + OU); zero outside its window. Included in the disturbance.",
-        ),
-        _vector(
-            "force_ou_mean_w_n",
-            "force_ou_mean_w",
-            "n",
-            "N",
-            "world",
-            _START,
-            _EFFECTS,
-            "Configured OU force mean; zero outside its window.",
-        ),
-        _vector(
-            "torque_ou_b_nm",
-            "torque_ou_b",
+            "torque_wind_drag_b_nm",
+            "torque_wind_drag_b",
             "nm",
             "N m",
             "body at step_start_time_s",
             _START,
             _EFFECTS,
-            "OU random torque as applied (mean + OU); zero outside its window. Included in the disturbance.",
-        ),
-        _vector(
-            "torque_ou_mean_b_nm",
-            "torque_ou_mean_b",
-            "nm",
-            "N m",
-            "body at step_start_time_s",
-            _START,
-            _EFFECTS,
-            "Configured OU torque mean; zero outside its window.",
+            "Moment about the CoM from the pressure-centre offset and angular drag.",
         ),
     )
 
