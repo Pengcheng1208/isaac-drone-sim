@@ -118,7 +118,9 @@ For an airborne start, the `closed_loop` trajectory is anchored to the estimator
 
 ## 4. Controller
 
-### `geometric`: geometric control (Lee SO(3), the only controller)
+### `geometric`: default PID + Lee SO(3)
+
+See [CAPE experiments](cape.md) for alternative position loops and direct rotor control.
 
 This controller consists of a position-loop PID and an SO(3) attitude PD, and includes jerk/snap and full-inertia feedforward.
 

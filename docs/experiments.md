@@ -50,7 +50,7 @@ python batch.py --config configs/04_experiments/helix.yaml --dry-run \
 |---|---|
 | `01_base/simulation.yaml` | 仿真步长、控制间隔、场景、记录与视频 |
 | `01_base/drone/arl_robot_1.yaml` | USD、初始条件、螺旋桨和电机、分配器、失配比例 |
-| `02_modules/controllers/cascaded.yaml` | 分层控制选择。当前只有 `position: pid` 配合 `attitude: geometric` |
+| `02_modules/controllers/cascaded.yaml` | 分层控制选择。默认使用 `position: pid` 配合 `attitude: geometric` |
 | `01_base/controllers/geometric.yaml`、`02_modules/controllers/helix.yaml` | 默认增益和限制、螺旋任务专用覆盖值 |
 | `02_modules/trajectories/hold.yaml`、`02_modules/trajectories/helix.yaml` | 参考轨迹与任务完成判据 |
 | `02_modules/sensors/pixhawk.yaml` | 采样频率、安装位置、误差幅值、延迟与反馈选择 |
@@ -75,4 +75,4 @@ python batch.py --config configs/04_experiments/helix.yaml --dry-run \
 
 在 `trajectory` 中修改半径、圈数、爬升高度和时长即可复用轨迹。时长留为 `null` 时规划器按约束自动选取时长，螺旋段可包含匀速巡航。给定固定时长时，九次多项式让两端的一至四阶导数为零，避免在起止点引入速度、加速度、加加速度和四阶导数的突变。这里使用固定解析公式，不需要从飞行数据拟合参数。
 
-`controller.architecture: cascaded` 将位置控制、姿态参考和姿态控制分别实现。以后接入整机控制器时，先注册算法，再用 `architecture: full_state` 和 `algorithm` 指定它。通过 YAML 继承旧控制器时，同时将 `kind` 写成新注册名，以便整体替换旧增益。批量对照可用整个 `controller` 映射作为变量。当前没有内置的整机算法。
+`controller.architecture: cascaded` 将位置控制、姿态参考和姿态控制分别实现。使用 `architecture: full_state` 和 `algorithm` 选择整机控制。通过 YAML 继承旧控制器时，同时将 `kind` 写成新注册名，以便整体替换旧增益。批量对照可用整个 `controller` 映射作为变量。[CAPE 实验](cape.md)给出五个分环组合、三个整机组合及其验证范围。

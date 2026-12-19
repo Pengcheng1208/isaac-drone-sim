@@ -30,6 +30,8 @@ from isaac_drone.a_infrastructure.common.validation import ConfigurationError
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult
 
 CONTROLLERS = Registry("controller")
+NMPC_METHODS = ("nominal_nmpc", "adaptive_nmpc", "robust_nmpc")
+CASCADED_KINDS = {"pid": "geometric", **{method: f"{method}_geometric" for method in ("rise", *NMPC_METHODS)}}
 
 
 @dataclass(frozen=True)
@@ -102,12 +104,17 @@ def normalize_controller(section: Mapping) -> dict:
 
     architecture = config.pop("architecture")
     if architecture == "cascaded":
-        if config.pop("position", None) != "pid" or config.pop("attitude", None) != "geometric":
-            raise ConfigurationError("cascaded requires position: pid and attitude: geometric")
-        kind = "geometric"
+        position = config.pop("position", None)
+        if (
+            not isinstance(position, str)
+            or position not in CASCADED_KINDS
+            or config.pop("attitude", None) != "geometric"
+        ):
+            raise ConfigurationError(f"cascaded requires position in {list(CASCADED_KINDS)} and attitude: geometric")
+        kind = CASCADED_KINDS[position]
     elif architecture == "full_state":
         kind = config.pop("algorithm", None)
-        if not isinstance(kind, str) or kind == "geometric":
+        if not isinstance(kind, str) or kind in CASCADED_KINDS.values() or kind in ("pid", "rise"):
             raise ConfigurationError("full_state requires a registered full-state algorithm")
         CONTROLLERS.entry(kind)
     else:

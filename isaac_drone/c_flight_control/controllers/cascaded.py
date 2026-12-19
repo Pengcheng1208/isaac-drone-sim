@@ -1,4 +1,4 @@
-"""Position PID → desired attitude and thrust → body torque, once per control tick."""
+"""World thrust → desired attitude and thrust → body torque, once per control tick."""
 
 from __future__ import annotations
 
@@ -42,7 +42,80 @@ class GeometricGains:
             object.__setattr__(self, field.name, tuple(value))
 
 
-class GeometricController:
+class CascadedController:
+    """All five outer loops use exactly this thrust-to-attitude and moment path."""
+
+    output = "wrench"
+
+    def __init__(self, position, mass_kg, yaw_limit, inertia, kp, kd):
+        self.position = position
+        self.reference = AttitudeReference(mass_kg, yaw_limit)
+        self.attitude = GeometricAttitude(np.asarray(kp), np.asarray(kd), inertia)
+        self._last_time = None
+
+    def bind_reference(self, sample):
+        if hasattr(self.position, "bind_reference"):
+            self.position.bind_reference(sample)
+
+    def reset(self) -> None:
+        self.position.reset()
+        self.reference.reset()
+        self.attitude.signals = {}
+        self._last_time = None
+
+    def compute(self, state: VehicleState, setpoint: TrajectorySetpoint, dt_s: float) -> Wrench:
+        dt = positive_dt(dt_s)
+        time = finite_scalar(state.time_s, "state.time_s")
+        if self._last_time is not None and time <= self._last_time:
+            raise ValueError("state.time_s must increase between compute calls; reset after a simulation reset")
+        rotation = quaternion_to_matrix(state.quaternion_wxyz)
+        omega = finite_array(state.angular_velocity_b, (3,), "state.angular_velocity_b")
+
+        force, limited = self.position.compute(state, setpoint, dt)
+        target = self.reference.compute(rotation, setpoint, force, limited, dt)
+        torque = self.attitude.compute(rotation, omega, target)
+
+        wrench = Wrench(np.array([0.0, 0.0, target.thrust_n]), torque)
+        self._last_time = time
+        return wrench
+
+    def notify_allocation(self, result: AllocationResult) -> None:
+        self.position.notify_allocation(result.residual)
+
+    @property
+    def desired_rotation_w(self) -> np.ndarray:
+        return self.reference.target.rotation_w.copy()
+
+    @property
+    def desired_angular_velocity_d(self) -> np.ndarray:
+        return self.reference.target.angular_velocity_d.copy()
+
+    @property
+    def desired_angular_acceleration_d(self) -> np.ndarray:
+        return self.reference.target.angular_acceleration_d.copy()
+
+    @property
+    def force_derivative_source(self) -> str:
+        return self.reference.source
+
+    def diagnostics(self) -> ControllerDiagnostics:
+        """Copy the signals held with the most recent command, in their original frames."""
+
+        def snapshot(signals):
+            return {name: value.tolist() if isinstance(value, np.ndarray) else value for name, value in signals.items()}
+
+        return ControllerDiagnostics(
+            self.desired_rotation_w,
+            self.desired_angular_velocity_d,
+            {
+                "force_derivative_source": self.force_derivative_source,
+                "position_control": snapshot(self.position.signals),
+                "attitude_control": snapshot(self.attitude.signals),
+            },
+        )
+
+
+class GeometricController(CascadedController):
     """Position PID and geometric attitude control with thrust and yaw limits.
 
     Notify allocation after each motor command to prevent integral windup.
@@ -73,7 +146,7 @@ class GeometricController:
             setattr(self, field.name, gain)
         self._read_vehicle(mass_properties, gravity_w)
 
-        self.position = PositionPID(
+        position = PositionPID(
             self.position_kp,
             self.velocity_kd,
             self.position_ki,
@@ -83,9 +156,9 @@ class GeometricController:
             max_tilt_rad=self.max_tilt_rad,
             max_acceleration_m_s2=self.max_acceleration_m_s2,
         )
-        self.reference = AttitudeReference(self.mass_kg, self.max_yaw_rate_rad_s)
-        self.attitude = GeometricAttitude(self.attitude_kp, self.angular_rate_kd, self.inertia_com_b)
-        self._last_time = None
+        super().__init__(
+            position, self.mass_kg, self.max_yaw_rate_rad_s, self.inertia_com_b, self.attitude_kp, self.angular_rate_kd
+        )
 
     def _read_legacy_config(self, config: Mapping) -> GeometricGains:
         """Direct construction also accepts zero tilt/yaw limits, unlike the flight planner."""
@@ -122,66 +195,9 @@ class GeometricController:
         self.inertia_com_b.setflags(write=False)
         self.gravity_w.setflags(write=False)
 
-    def reset(self) -> None:
-        self.position.reset()
-        self.reference.reset()
-        self.attitude.signals = {}
-        self._last_time = None
-
-    def compute(self, state: VehicleState, setpoint: TrajectorySetpoint, dt_s: float) -> Wrench:
-        dt = positive_dt(dt_s)
-        time = finite_scalar(state.time_s, "state.time_s")
-        if self._last_time is not None and time <= self._last_time:
-            raise ValueError("state.time_s must increase between compute calls; reset after a simulation reset")
-        rotation = quaternion_to_matrix(state.quaternion_wxyz)
-        omega = finite_array(state.angular_velocity_b, (3,), "state.angular_velocity_b")
-
-        force, limited = self.position.compute(state, setpoint, dt)
-        target = self.reference.compute(rotation, setpoint, force, limited, dt)
-        torque = self.attitude.compute(rotation, omega, target)
-
-        wrench = Wrench(np.array([0.0, 0.0, target.thrust_n]), torque)
-        self._last_time = time
-        return wrench
-
-    def notify_allocation(self, result: AllocationResult) -> None:
-        self.position.notify_allocation(result.residual)
-
     @property
     def integral_error_m_s(self) -> np.ndarray:
         return self.position.integral.copy()
-
-    @property
-    def desired_rotation_w(self) -> np.ndarray:
-        return self.reference.target.rotation_w.copy()
-
-    @property
-    def desired_angular_velocity_d(self) -> np.ndarray:
-        return self.reference.target.angular_velocity_d.copy()
-
-    @property
-    def desired_angular_acceleration_d(self) -> np.ndarray:
-        return self.reference.target.angular_acceleration_d.copy()
-
-    @property
-    def force_derivative_source(self) -> str:
-        return self.reference.source
-
-    def diagnostics(self) -> ControllerDiagnostics:
-        """Copy the signals held with the most recent command, in their original frames."""
-
-        def snapshot(signals):
-            return {name: value.tolist() if isinstance(value, np.ndarray) else value for name, value in signals.items()}
-
-        return ControllerDiagnostics(
-            self.desired_rotation_w,
-            self.desired_angular_velocity_d,
-            {
-                "force_derivative_source": self.force_derivative_source,
-                "position_control": snapshot(self.position.signals),
-                "attitude_control": snapshot(self.attitude.signals),
-            },
-        )
 
 
 @CONTROLLERS.register("geometric", params=GeometricGains)

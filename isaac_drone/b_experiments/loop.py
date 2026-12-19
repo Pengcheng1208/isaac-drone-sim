@@ -160,6 +160,9 @@ class MotionControlLoop:
         initial = anchor.read_state(0.0)
         self.trajectory.reset(initial, start_time_s=initial.time_s + self.spin_up_s)
         self._plan_and_check()
+        # Only the planned reference may be previewed. No future plant/estimator state.
+        if hasattr(self.controller, "bind_reference"):
+            self.controller.bind_reference(self.reference)
         if self.mission is not None:
             self.mission.reset()
         self._pending, self._initialized = False, True

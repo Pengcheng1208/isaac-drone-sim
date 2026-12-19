@@ -1,10 +1,11 @@
 """Simulation-independent motion control and constrained thrust allocation.
 
-Importing this package registers the built-in controller (``geometric``) in ``CONTROLLERS``.
+Importing this package registers the built-in cascaded and full-state controllers in ``CONTROLLERS``.
 """
 
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult, BoundedAllocator
 
+from . import cape as cape
 from .base import (
     CONTROLLERS,
     Controller,

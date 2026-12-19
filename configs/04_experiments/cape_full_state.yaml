@@ -1,0 +1,21 @@
+# 三组整机实验。四桨推力由同一优化问题联合求解。
+base: default.yaml
+variables:
+  controller:
+    - architecture: full_state
+      algorithm: nominal_nmpc
+      horizon: 8
+      stride: 4
+    - architecture: full_state
+      algorithm: adaptive_nmpc
+      horizon: 8
+      stride: 4
+      window: 20
+    - architecture: full_state
+      algorithm: robust_nmpc
+      horizon: 8
+      stride: 4
+      corridor_m: 2.0
+      margin_m: 0.1
+      radius_max_m: 0.35
+      gamma: 0.5

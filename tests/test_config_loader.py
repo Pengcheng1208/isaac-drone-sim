@@ -92,9 +92,12 @@ def test_legacy_paths_preserve_task_and_experiment_behavior(tmp_path):
 
 
 def test_all_layered_profiles_resolve_without_legacy_aliases(monkeypatch):
+    from isaac_drone.a_infrastructure.cli import main
     from isaac_drone.a_infrastructure.config import CONFIG_DIR, loader
 
     monkeypatch.setattr(loader, "_LEGACY_PATHS", {})
     for profile in CONFIG_DIR.glob("0[34]_*/*.yaml"):
-        if profile.name != "batch.yaml":
+        if set(load_yaml_tree(profile)) == {"base", "variables"}:
+            assert main(["sweep", "--config", str(profile), "--dry-run"]) == 0
+        else:
             load_config(profile)

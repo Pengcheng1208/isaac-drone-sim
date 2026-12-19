@@ -1,0 +1,49 @@
+# 五组对照，复用同一组 Lee SO(3) 增益。新算法的参数仅作为仿真起点。
+base: default.yaml
+variables:
+  controller:
+    - architecture: cascaded
+      position: pid
+      attitude: geometric
+      attitude_kp: &kp [1.85, 1.85, 0.4]
+      angular_rate_kd: &kd [0.5, 0.5, 0.09]
+      position_kp: [4.0, 4.0, 2.5]
+      velocity_kd: [3.5, 3.5, 2.0]
+      position_ki: [1.5, 1.5, 0.5]
+      integral_limit_m_s: [1.0, 1.0, 1.0]
+    - architecture: cascaded
+      position: rise
+      attitude: geometric
+      attitude_kp: *kp
+      angular_rate_kd: *kd
+      lambda_s_inv: 1.6
+      damping_s_inv: 2.5
+      sign_gain_m_s3: 0.6
+      smoothing_m_s: 0.25
+      integral_limit_m_s2: 2.0
+    - architecture: cascaded
+      position: nominal_nmpc
+      attitude: geometric
+      attitude_kp: *kp
+      angular_rate_kd: *kd
+      horizon: 8
+      stride: 4
+    - architecture: cascaded
+      position: adaptive_nmpc
+      attitude: geometric
+      attitude_kp: *kp
+      angular_rate_kd: *kd
+      horizon: 8
+      stride: 4
+      window: 20
+    - architecture: cascaded
+      position: robust_nmpc
+      attitude: geometric
+      attitude_kp: *kp
+      angular_rate_kd: *kd
+      horizon: 8
+      stride: 4
+      corridor_m: 2.0
+      margin_m: 0.1
+      radius_max_m: 0.35
+      gamma: 0.5

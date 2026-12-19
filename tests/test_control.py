@@ -442,8 +442,11 @@ def test_trajectory_high_derivatives_are_paired_and_finite():
         TrajectorySetpoint(np.zeros(3), jerk_w=np.zeros(3), snap_w=[0, 0, np.nan])
 
 
-def test_geometric_is_the_only_registered_controller():
-    assert CONTROLLERS.names() == ["geometric"]
+def test_controller_registry_and_strict_geometric_params():
+    methods = ["nominal_nmpc", "adaptive_nmpc", "robust_nmpc"]
+    assert CONTROLLERS.names() == sorted(
+        ["geometric", "rise_geometric", *methods, *(f"{m}_geometric" for m in methods)]
+    )
     section = load_config()["controller"]
     for bad in ({"kind": "cascaded_pid"}, {"position_ki": [1.0, 1.0]}, {"unknown_gain": 1.0}):
         with pytest.raises(ConfigurationError):

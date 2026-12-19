@@ -24,6 +24,8 @@
 
 [controllers](c_flight_control/controllers/) 定义整机控制接口并组合 L2 和 L3。B 区的 `MotionControlLoop` 调用参考轨迹、控制器和分配器，并将分配结果反馈给控制器以限制积分增长。直接输出四桨推力的控制器可以跳过力和力矩分配，仍需遵守推力限制。
 
+[CAPE 实验](../docs/cape.md)使用 [RISE 位置反馈](c_flight_control/l2_position/rise.py)及[两种架构共用的预测控制代码](c_flight_control/controllers/nmpc.py)。[注册表绑定](c_flight_control/controllers/cape.py)决定是否调用共用姿态环。整机 NMPC 直接给出四桨推力，跳过 L2、L3 和 L4 的分配求解。
+
 ## 从一个物理步看各区如何协作
 
 1. B 区的 `prepare_step()` 读取状态。默认配置下，每两个物理步更新一次参考值与控制指令。其余时刻保持上次指令。
