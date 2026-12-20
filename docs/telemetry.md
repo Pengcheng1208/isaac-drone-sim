@@ -104,7 +104,10 @@ When `estimation.mode: truth` and no state provider is injected, this field is `
 | `state` | Estimated state at the end of the step (`time_s`, `position_w`, `quaternion_wxyz`, `linear_velocity_w`, `angular_velocity_b`), at the same time as `post_step_state` |
 | `error` | **Estimation error = ground truth − estimate**: `position_w_m`, `velocity_w_m_s`, `angular_velocity_b_rad_s` and their norms; the attitude error is split into the rotation vector `attitude_error_rad` (Log(R_estᵀ R_true)), its angle `attitude_error_angle_rad`, the tilt error `tilt_error_rad` (the angle between the two body Z axes), and the yaw error `yaw_error_rad` |
 | `control_error` | **Control error = reference − estimate**: `position_w_m`, `velocity_w_m_s` and their norms; the reference is the target held in this step |
-| `covariance_diag` / `nis` | Covariance diagonal and NIS given by the estimator; `null` for `passthrough` |
+| `covariance_diag` / `nis` | Current posterior variances in XYZ blocks (position, velocity, local attitude, gyro bias, accel bias) and normalized innovation squared per newly released aiding sensor |
+| `accepted` / `acquisition_time_s` | ESKF gate decisions and sample timestamps at release. Later replay does not rewrite earlier log records. |
+| `replayed_steps` | Steps from earliest new sample to current time, normally 24 on GPS delivery and 0 otherwise |
+| `gyro_bias_b_rad_s` / `accel_bias_b_m_s2` | Estimated body-axis biases. See [ESKF](eskf.md) for the update equations. |
 
 The three errors are related as follows: `basic.position_error_w_m` is the **total error = reference − ground truth**, so
 

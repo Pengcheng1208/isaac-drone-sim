@@ -51,7 +51,7 @@ The full config after overrides is written to `config.json` in the run directory
 | `model_mismatch` | Plant-to-controller ratios for mass, inertia, thrust coefficient and reaction torque, plus `com_offset_b_m` for the signed CoM error. Neutral ratios are 1 and the neutral offset is [0, 0, 0]. |
 | `scene` / `logging` | Ground and lighting; log directory, the experiment name `run_name` used in the run directory name (`null` = the YAML file name), logging interval, flush interval |
 | `sensors` (optional) | [Pixhawk profile](../configs/02_modules/sensors/pixhawk.yaml) for sampling, intrinsic errors and timing. Legacy configurations that omit the section leave sampling disabled. |
-| `estimation` (optional) | Use `mode: truth` and `kind: null`. Legacy truth configurations may still name an unused passthrough. The only other mode, `closed_loop`, requires a registered sensor filter. No such filter ships yet. |
+| `estimation` (optional) | Use `mode: truth` and `kind: null`. Legacy truth configurations may still name an unused passthrough. For estimated feedback select `mode: closed_loop`, `kind: eskf` and optional `params`. See the [ESKF profile](../configs/02_modules/estimation/eskf.yaml). |
 
 `vehicle.launch.spin_up_s`: during spin-up, the reference stays at the start point and the motor command is multiplied by a smooth 0→1 envelope, and the trajectory starts only when spin-up ends. For ground takeoff this value must be > 0. For ground takeoff, the trajectory is anchored to the backend ground truth (the physical placement position); for an airborne start, it is anchored to the state the controller sees (which can be the estimator output).
 
@@ -97,7 +97,7 @@ General rules:
 - The mounting position `position_b_m` is relative to the origin of the root link (`base_link`). The lever arm relative to the center of mass is computed automatically from the backend's mass properties (the IMU is at the origin by default, so the lever arm is r = −com_b). `orientation_rpy_rad` is the Z-Y-X Euler angles of the sensor frame relative to the body frame.
 - Every enabled channel uses its configured noise, bias and timing in both feedback modes. Physical uncertainty switches do not alter sensor parameters. Remove the old sensor switch group from experiment files and sweeps.
 - `seeds.sensors` in the Pixhawk profile defaults to `simulation.seed`. A dedicated domain tag and independent per-sensor streams keep the sensor draws separate from wind and rotor draws.
-- In `truth` mode, readings are logged independently of controller feedback. In `closed_loop`, at least one sensor and a registered estimator are required. The estimator update receives only measured values and acquisition times.
+- In `truth` mode, readings are logged independently of controller feedback. The 15-state ESKF in `closed_loop` requires an undelayed IMU at the physics rate. Enabled aiding sensors update at their own rates. GPS delay is a simulation setting, not a measured F9P specification. The estimator update receives only measured values and acquisition times.
 - `noise_type`: the (one-sided) spectral density given in datasheets corresponds to MATLAB's default `double-sided`, where the per-sample σ = density·√(fs/2) (10 × density at 200 Hz); for `single-sided`, σ = density·√fs.
 
 | Section | Contents |
@@ -115,7 +115,7 @@ python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_t
 python -m isaac_drone run --visualizer none --livestream 0 --set sensors.enabled=false
 ```
 
-For an airborne start, the `closed_loop` trajectory is anchored to the estimator output at t=0. The helix requires the initial angular speed to be below 0.001 rad/s, and a noisy estimate may raise an error at reset, so initialization has to be handled when a real filter is connected (align first, then release).
+For an airborne start, the `closed_loop` trajectory is anchored to the estimator output at t=0. The ESKF starts from the specified launch pose, nominal CoM and configured velocities, with zero initial bias estimates. See [equations and timing](eskf.md). Cascaded controllers accept an optional nonnegative `controller.derivative_tau_s` in seconds. Zero keeps the original finite differences. Positive values apply two first-order low-pass stages to numerical force derivatives only.
 
 ## 4. Controller
 

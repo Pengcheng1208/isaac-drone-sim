@@ -41,7 +41,8 @@ def _derivatives(force, dt, history, previous_dt) -> tuple[np.ndarray, np.ndarra
 
 
 class AttitudeReference:
-    def __init__(self, mass_kg: float, max_yaw_rate_rad_s: float):
+    def __init__(self, mass_kg: float, max_yaw_rate_rad_s: float, derivative_tau_s: float = 0.0):
+        self.derivative_tau_s = derivative_tau_s
         self.mass_kg = mass_kg
         self.max_yaw_rate_rad_s = max_yaw_rate_rad_s
         self.reset()
@@ -51,8 +52,21 @@ class AttitudeReference:
         self.feedback_history = deque(maxlen=2)
         self.limited_history = deque(maxlen=2)
         self.previous_dt = None
+        self._stage1 = np.zeros((2, 3))
+        self._stage2 = np.zeros((2, 3))
         self.source = "uninitialized"
         self.target = AttitudeTarget(np.eye(3), np.zeros(3), np.zeros(3), 0.0)
+
+    def _numerical(self, force, dt, history):
+        derivatives = _derivatives(force, dt, history, self.previous_dt)
+        if self.derivative_tau_s == 0:
+            return derivatives
+        # Two real poles attenuate noise amplified by second differences.
+        # Keep the thrust, target orientation and analytical jerk/snap unchanged.
+        weight = dt / (self.derivative_tau_s + dt)
+        self._stage1 += weight * (np.asarray(derivatives) - self._stage1)
+        self._stage2 += weight * (self._stage1 - self._stage2)
+        return self._stage2.copy()
 
     def compute(
         self, rotation: np.ndarray, reference: TrajectorySetpoint, force: np.ndarray, limited: bool, dt: float
@@ -67,14 +81,16 @@ class AttitudeReference:
         # Once a force has been projected, jerk/snap no longer describe that sample.
         feedback = force - self.mass_kg * reference.acceleration_w
         if reference.jerk_w is not None and not limited and not any(self.limited_history):
-            dfeedback, ddfeedback = _derivatives(feedback, dt, self.feedback_history, self.previous_dt)
+            dfeedback, ddfeedback = self._numerical(feedback, dt, self.feedback_history)
             dforce = self.mass_kg * reference.jerk_w + dfeedback
             ddforce = self.mass_kg * reference.snap_w + ddfeedback
             self.source = "analytic_reference_and_numerical_feedback"
         else:
-            dforce, ddforce = _derivatives(force, dt, self.force_history, self.previous_dt)
+            dforce, ddforce = self._numerical(force, dt, self.force_history)
             self.source = "numerical_total_force"
 
+        if self.derivative_tau_s:
+            self.source += "_lowpass"
         fallback = self.target.rotation_w if self.force_history else rotation
         desired, omega, alpha = desired_attitude_kinematics(
             force, dforce, ddforce, yaw, yaw_rate, yaw_acceleration, fallback

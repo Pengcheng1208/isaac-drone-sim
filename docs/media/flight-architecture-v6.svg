@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1280" width="1920" height="1280" role="img"><title>四旋翼飞控与仿真实验架构 · Version 6</title><desc>轨迹参考经位置 PID、姿态参考及几何控制生成总推力与力矩，经分配与电机送入 PhysX。控制器直接读取仿真真值。传感器独立记录，估计器尚未接入。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1280" width="1920" height="1280" role="img"><title>四旋翼飞控与仿真实验架构 · Version 6</title><desc>轨迹参考经位置 PID、姿态参考及几何控制生成总推力与力矩，经分配与电机送入 PhysX。控制器可选择仿真真值或 15 维 ESKF 反馈。</desc>
 <rect x="0" y="0" width="1920" height="1280" fill="#FFFFFF" stroke="none" stroke-width="1.8" rx="0" stroke-dasharray="none"/>
 <text x="66" y="53" fill="#195CC1" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="19" letter-spacing="2" text-anchor="start">ISAAC DRONE SIM     /     VERSION 6                                    </text>
 <text x="64" y="116" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="49" letter-spacing="0" text-anchor="start">四旋翼飞控与仿真实验架构</text>
@@ -230,12 +230,12 @@
 <path d="M-26 1h9l5 -16 9 34 7 -45 8 38 6 -11h9" stroke="#007C73" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
 </g>
 <text x="821" y="840" fill="#007C73" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="26" letter-spacing="0" text-anchor="start">传感器采样</text>
-<text x="1000" y="839" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">独立记录，不参与当前反馈</text>
+<text x="1000" y="839" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">记录并供 ESKF 融合</text>
 <text x="821" y="889" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="start">IMU 200 Hz　·　磁力计、气压计 50 Hz　·　GPS 10 Hz</text>
 <rect x="64" y="788" width="575" height="140" fill="#F9FAFC" stroke="#96A9BA" stroke-width="2" rx="14" stroke-dasharray="9 7"/>
 <text x="99" y="841" fill="#112C47" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="700" font-size="26" letter-spacing="0" text-anchor="start">状态估计接口</text>
-<text x="302" y="840" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">尚未接入融合算法</text>
-<text x="99" y="889" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="start">测试专用的透传模块直接返回真值</text>
+<text x="302" y="840" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="21" letter-spacing="0" text-anchor="start">15 维 ESKF</text>
+<text x="99" y="889" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="400" font-size="22" letter-spacing="0" text-anchor="start">延迟测量回溯更新，重算至当前时刻</text>
 <path d="M713 858H644" stroke="#65778E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
 <g transform="translate(644 858) rotate(180)">
 <path d="M-11 -7L0 0L-11 7" stroke="#65778E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
@@ -244,7 +244,7 @@
 <g transform="translate(485 675) rotate(-90)">
 <path d="M-11 -7L0 0L-11 7" stroke="#65778E" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>
 </g>
-<text x="455" y="738" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="end">预留估计反馈</text>
+<text x="455" y="738" fill="#485F76" font-family="Noto Sans CJK SC, Source Han Sans SC, Microsoft YaHei, sans-serif" font-weight="500" font-size="21" letter-spacing="0" text-anchor="end">估计反馈</text>
 </g>
 <g id="flight-data" transform="translate(0 0) scale(1)">
 <path d="M64 968H1856" stroke="#CBD9E6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="none"/>

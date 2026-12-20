@@ -24,7 +24,7 @@ from isaac_drone.a_infrastructure.common.validation import ConfigurationError, f
 from isaac_drone.b_experiments.uncertainty import apply_switches, validate_switches
 from isaac_drone.c_flight_control.controllers import CONTROLLERS, FlightLimits, normalize_controller
 from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES, CompletionParams, FlightParams
-from isaac_drone.e_sensing.estimation import DEFAULT_ESTIMATION, ESTIMATION_MODES, estimator_factory
+from isaac_drone.e_sensing.estimation import DEFAULT_ESTIMATION, ESTIMATION_MODES, estimator_factory, validate_eskf
 
 from .loader import CONFIG_DIR, apply_override, load_yaml_tree
 
@@ -260,7 +260,7 @@ def validate_config(config: dict) -> None:
     _validate_recording(config.get("recording", DEFAULT_RECORDING), config["simulation"]["dt"])
     sensors = config.get("sensors", DEFAULT_SENSORS)
     _validate_sensors(sensors, config["simulation"])
-    _validate_estimation(config.get("estimation", DEFAULT_ESTIMATION), sensors)
+    _validate_estimation(config.get("estimation", DEFAULT_ESTIMATION), sensors, config["simulation"]["dt"])
     _validate_scene(config["scene"])
     _validate_vehicle(config["vehicle"], config["scene"])
     FlightLimits.from_config(config["limits"])
@@ -343,8 +343,15 @@ def _validate_sensors(sensors, simulation):
         raise ConfigurationError(f"sensors: {error}") from error
 
 
-def _validate_estimation(estimation, sensors):
-    _keys(estimation, {"mode", "kind"}, {"mode", "kind"}, "estimation")
+def _validate_estimation(estimation, sensors, dt):
+    if not isinstance(estimation, Mapping):
+        raise ConfigurationError("estimation must be a mapping")
+    _keys(
+        estimation,
+        {"mode", "kind", "params"} if estimation.get("kind") == "eskf" else {"mode", "kind"},
+        {"mode", "kind"},
+        "estimation",
+    )
     if estimation["mode"] not in ESTIMATION_MODES:
         raise ConfigurationError(f"estimation.mode must be one of {list(ESTIMATION_MODES)}")
     if estimation["mode"] == "truth":
@@ -357,6 +364,8 @@ def _validate_estimation(estimation, sensors):
     if not sensors["enabled"] or not any(sensors[name]["enabled"] for name in SENSOR_ORDER):
         raise ConfigurationError("estimation.mode=closed_loop requires enabled sensors")
     estimator_factory(estimation["kind"])
+    if estimation["kind"] == "eskf":
+        validate_eskf(estimation, sensors, dt)
 
 
 def _validate_vehicle(vehicle, scene):

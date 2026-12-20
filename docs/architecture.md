@@ -40,7 +40,7 @@ The four layers describe the cascaded baseline. A controller that supplies rotor
 | `isaac_drone/d_simulation/environment/` | Wind field, body drag and their single load on the physics backend |
 | `isaac_drone/d_simulation/isaaclab/` | Isaac Lab API, quaternion conversion, extraction of the real geometry/inertia, instantaneous rotor thrust and force application (`backend`); scene, driver, refreshing the streaming UI (`app`); standalone camera capture (`camera`) |
 | `isaac_drone/d_simulation/vehicle/` | Nominal parameters, thrust-to-speed conversion and limits |
-| `isaac_drone/e_sensing/estimation/` | Estimator interface, state-source selection and error definitions. Truth passthrough exists only in `tests/support/`. |
+| `isaac_drone/e_sensing/estimation/` | [15-state ESKF](eskf.md), acquisition-time replay, state-source selection and error definitions. Truth passthrough exists only in `tests/support/`. |
 | `isaac_drone/e_sensing/sensors/` | Noise processes (white noise, random walk, Gauss-Markov, MATLAB decay recursion), the `imuSensor` error chain (`triaxial`), ground-truth kinematics and specific force within a step (`truth`), the four sensors, management of sample rates/delays/random streams (`suite`) |
 | `isaac_drone/f_data/datasets/` | Offline HDF5 export |
 | `isaac_drone/f_data/evaluation/` | Metrics, per-phase summaries, comparison and plotting |

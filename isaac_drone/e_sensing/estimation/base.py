@@ -5,7 +5,7 @@
 - ``truth``: the backend truth, as before this package existed (default);
 - ``closed_loop``: the controller flies on the estimate.
 
-Sensor fusion is pending. Tests install a truth passthrough locally to verify
+ESKF fuses time-stamped sensor measurements. Tests install a truth passthrough locally to verify
 feedback timing and recording without exposing it as a flight option.
 """
 

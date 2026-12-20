@@ -120,7 +120,7 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 | `truth` | 仿真真值 | 默认采样并记录，用于离线分析 |
 | `closed_loop` | 滤波器输出 | 带时间戳的测量进入滤波器，真值对照字段只供记录和评估 |
 
-目前没有注册可用于飞行的融合算法。请使用 `mode: truth` 和 `kind: null`。缺少滤波器或关闭全部采样时，`closed_loop` 会在启动前报错。旧实验需要删除 `uncertainty.sensors` 和对应的批量变量。对比两种反馈时应保持物理扰动、参考轨迹和各随机种子一致。
+真值组使用 `mode: truth` 和 `kind: null`。估计组使用 `mode: closed_loop` 和 `kind: eskf`，要求 IMU 每物理步无延迟采样。见 [ESKF 对照实验](eskf.md)。旧实验需要删除 `uncertainty.sensors` 和对应的批量变量。对比两种反馈时应保持物理扰动、参考轨迹和各随机种子一致。
 
 ## 物理不确定性开关
 

@@ -74,7 +74,7 @@ sensors:                        # 按各自时钟生成带噪声的测量并记�
   gps:                          # 按 gpsSensor，输出天线的本地 ENU 位置/速度（不输出经纬度）；位置误差一阶高斯-马尔可夫，速度误差白噪声
     enabled: true
     rate_hz: 10
-    delay_s: 0.12               # 接收机延迟 = 24 步；读数带自己的 time_s
+    delay_s: 0.12               # 仿真假设，非 F9P 实测。200 Hz 时为 24 步；读数带自己的 time_s
     position_b_m: [0.0, 0.0, 0.05] # 天线相对根链接原点 [m]
     profile: rtk                # rtk（ZED-F9P 固定解）或 standard（单点 u-blox M8 级）；下面四项写数字可覆盖档位值
     horizontal_accuracy_m: null # rtk 0.01 / standard 0.35 [m]：递推 e(k) = decay·e(k−1) + σ·w 的驱动噪声 σ
@@ -83,5 +83,5 @@ sensors:                        # 按各自时钟生成带噪声的测量并记�
     decay_factor: null          # rtk 0.9 / standard 0.99；平稳误差 σ/√(1−decay²)（rtk 0.023 m，standard 2.5 m），时间常数 −dt/ln(decay)
 
 estimation:                     # 控制器用哪个状态
-  mode: truth                   # 当前只支持仿真真值反馈，传感器仍独立采样
+  mode: truth                   # 真值对照组。闭环实验可继承 ../estimation/eskf.yaml
   kind: null                    # 真值模式不使用估计器

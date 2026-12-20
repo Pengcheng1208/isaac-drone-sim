@@ -33,13 +33,19 @@ class GeometricGains:
     integral_limit_m_s: Vec3
     attitude_kp: Vec3
     angular_rate_kd: Vec3
+    derivative_tau_s: float = 0.0
 
     def __post_init__(self):
-        for field in fields(self):
-            value = finite_array(getattr(self, field.name), (3,), field.name)
+        if finite_scalar(self.derivative_tau_s, "derivative_tau_s") < 0:
+            raise ValueError("derivative_tau_s must be nonnegative")
+        for name in _GAIN_NAMES:
+            value = finite_array(getattr(self, name), (3,), name)
             if np.any(value < 0):
-                raise ValueError(f"{field.name} must be nonnegative")
-            object.__setattr__(self, field.name, tuple(value))
+                raise ValueError(f"{name} must be nonnegative")
+            object.__setattr__(self, name, tuple(value))
+
+
+_GAIN_NAMES = tuple(f.name for f in fields(GeometricGains) if f.name != "derivative_tau_s")
 
 
 class CascadedController:
@@ -47,9 +53,9 @@ class CascadedController:
 
     output = "wrench"
 
-    def __init__(self, position, mass_kg, yaw_limit, inertia, kp, kd):
+    def __init__(self, position, mass_kg, yaw_limit, inertia, kp, kd, derivative_tau_s=0.0):
         self.position = position
-        self.reference = AttitudeReference(mass_kg, yaw_limit)
+        self.reference = AttitudeReference(mass_kg, yaw_limit, derivative_tau_s)
         self.attitude = GeometricAttitude(np.asarray(kp), np.asarray(kd), inertia)
         self._last_time = None
 
@@ -140,10 +146,10 @@ class GeometricController(CascadedController):
         else:
             raise ValueError("provide a control mapping or geometric gains with flight limits")
 
-        for field in fields(config):
-            gain = np.asarray(getattr(config, field.name), dtype=float)
+        for name in _GAIN_NAMES:
+            gain = np.asarray(getattr(config, name), dtype=float)
             gain.setflags(write=False)
-            setattr(self, field.name, gain)
+            setattr(self, name, gain)
         self._read_vehicle(mass_properties, gravity_w)
 
         position = PositionPID(
@@ -157,12 +163,18 @@ class GeometricController(CascadedController):
             max_acceleration_m_s2=self.max_acceleration_m_s2,
         )
         super().__init__(
-            position, self.mass_kg, self.max_yaw_rate_rad_s, self.inertia_com_b, self.attitude_kp, self.angular_rate_kd
+            position,
+            self.mass_kg,
+            self.max_yaw_rate_rad_s,
+            self.inertia_com_b,
+            self.attitude_kp,
+            self.angular_rate_kd,
+            config.derivative_tau_s,
         )
 
     def _read_legacy_config(self, config: Mapping) -> GeometricGains:
         """Direct construction also accepts zero tilt/yaw limits, unlike the flight planner."""
-        names = [field.name for field in fields(GeometricGains)]
+        names = _GAIN_NAMES
         missing = set(names).union(("max_tilt_rad", "max_yaw_rate_rad_s", "max_acceleration_m_s2")) - set(config)
         if missing:
             raise ValueError(f"missing control configuration: {', '.join(sorted(missing))}")
@@ -177,7 +189,9 @@ class GeometricController(CascadedController):
             self.max_acceleration_m_s2 = finite_scalar(self.max_acceleration_m_s2, "max_acceleration_m_s2")
             if self.max_acceleration_m_s2 <= 0:
                 raise ValueError("max_acceleration_m_s2 must be positive or None")
-        return GeometricGains(**{name: config[name] for name in names})
+        return GeometricGains(
+            derivative_tau_s=config.get("derivative_tau_s", 0.0), **{name: config[name] for name in names}
+        )
 
     def _read_vehicle(self, mass_properties: MassProperties, gravity_w: np.ndarray) -> None:
         self.mass_kg = finite_scalar(mass_properties.mass_kg, "mass_kg")

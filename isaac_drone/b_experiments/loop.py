@@ -27,6 +27,7 @@ from isaac_drone.d_simulation.environment import build_effects
 from isaac_drone.d_simulation.vehicle.parameters import nominal_allocation, nominal_mass, thrust_to_motor_speeds
 from isaac_drone.e_sensing.estimation import (
     DEFAULT_ESTIMATION,
+    ESKF,
     ESTIMATION_MODES,
     build_state_provider,
     control_errors,
@@ -64,7 +65,7 @@ class MotionControlLoop:
         elif self.estimation_mode == "truth":
             self.state_provider = backend
         else:
-            self.state_provider = build_state_provider(estimation, backend)
+            self.state_provider = build_state_provider(estimation, backend, config=self.config)
         self.trajectory = trajectory or build_trajectory(config["trajectory"])
         self.limits = FlightLimits.from_config(config["limits"])
         self._injected_controller = controller
@@ -110,8 +111,6 @@ class MotionControlLoop:
             self.backend.reset(initial_position_w=start)
         else:
             self.backend.reset()
-        if self.state_provider is not self.backend:
-            self.state_provider.reset()
         matrix = np.asarray(self.backend.allocation_matrix_b, dtype=float)
         assert_flight_ready(self.config, matrix)
         if hasattr(self.backend, "assert_control_compatible"):
@@ -132,6 +131,11 @@ class MotionControlLoop:
             parameters["thrust_max_n"],
             self.dt_s * self.decimation,
         )
+        if isinstance(self.state_provider, ESKF):
+            root = start if launch["from_ground"] else self.config["vehicle"]["initial_state"]["pos"]
+            self.state_provider.bind(self.vehicle.mass_properties.com_b, root, self.sensors.attitude_pairing)
+        if self.state_provider is not self.backend:
+            self.state_provider.reset()
         if self._injected_controller is not None:
             self.controller = self._injected_controller
             self.controller_kind = f"injected:{type(self.controller).__name__}"
@@ -231,6 +235,7 @@ class MotionControlLoop:
                 "mode": self.estimation_mode,
                 "kind": self.estimator_kind,
                 "controller_uses_estimate": self.controller_uses_estimate,
+                **(self.state_provider.describe() if isinstance(self.state_provider, ESKF) else {}),
             },
         }
 
@@ -456,6 +461,9 @@ class MotionControlLoop:
             "state": asdict(estimate),
             "error": estimation_errors(truth, estimate),
             "control_error": control_errors(self._interval_reference, estimate),
-            "covariance_diag": extra.get("covariance_diag"),
-            "nis": extra.get("nis"),
+            **(
+                extra
+                if isinstance(self.state_provider, ESKF)
+                else {"covariance_diag": extra.get("covariance_diag"), "nis": extra.get("nis")}
+            ),
         }

@@ -32,7 +32,7 @@
 
 ## 传感器与反馈来源
 
-[传感器配置](02_modules/sensors/pixhawk.yaml)包含五路测量的固有误差、采样延迟和随机种子。`sensors.enabled` 决定是否采样。`estimation.mode` 决定飞控读取的状态。使用 `truth` 可以在记录带噪读数的同时直接用真值控制。`closed_loop` 需要有效的传感器输入和已实现的滤波器，目前尚无可用的融合算法。
+[传感器配置](02_modules/sensors/pixhawk.yaml)包含五路测量的固有误差、采样延迟和随机种子。`sensors.enabled` 决定是否采样。`estimation.mode` 决定飞控读取的状态。使用 `truth` 可以在记录带噪读数的同时直接用真值控制。`closed_loop` 可继承 [eskf.yaml](02_modules/estimation/eskf.yaml)，用 IMU 预测并按采样时间融合磁力计、气压计和 GPS。对照实验见 [helix_eskf.yaml](04_experiments/helix_eskf.yaml) 与 [helix_feedback.yaml](04_experiments/helix_feedback.yaml)。
 
 [物理不确定性开关](02_modules/uncertainty/switches.yaml)只控制模型失配、执行器偏差和环境扰动。旧实验中的 `uncertainty.sensors` 整段需要删除，`seeds.sensors` 仍可在实验层覆盖。
 

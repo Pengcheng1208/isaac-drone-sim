@@ -1,0 +1,26 @@
+# 所有控制器共用。延迟和采样率只在 sensors 中配置。
+estimation:
+  mode: closed_loop
+  kind: eskf
+  params:
+    # 初始误差标准差，每轴相同。假设起始位姿已知，零偏估计从零开始。
+    initial_position_m: 0.025
+    initial_velocity_m_s: 0.02
+    initial_attitude_rad: 0.005
+    initial_gyro_bias_rad_s: 0.003
+    initial_accel_bias_m_s2: 0.25
+    # 连续过程噪声，每根号秒的标准差。含振动余量，仿真初值。
+    velocity_rw: 0.018         # (m/s)/√s
+    angle_rw: 0.0015           # rad/√s
+    gyro_bias_rw: 0.0005       # (rad/s)/√s
+    accel_bias_rw: 0.005       # (m/s²)/√s
+    # 滤波器假设的测量标准差。不会修改传感器生成的实际噪声。
+    mag_std_ut: 10.0
+    baro_std_m: 0.8
+    gps_position_scale: 2.4    # 位置误差有时间相关性，自动估算时保守放大标准差
+    gps_position_std_m: null   # null 使用平稳标准差 × 上述倍率，或直接指定 [E,N,U]
+    gps_velocity_std_m_s: null # null 采用 GPS 档位速度标准差
+    # NIS 超限则跳过该次观测，仍记录统计量。
+    nis_limit_mag: 25.0
+    nis_limit_baro: 16.0
+    nis_limit_gps: 36.0

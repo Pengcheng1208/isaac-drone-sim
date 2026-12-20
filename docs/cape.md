@@ -60,10 +60,10 @@ $\epsilon$ 的单位为 m/s，$z$ 为 m/s²。代码对积分逐轴限幅，并�
 
 - **Nominal** 保持标称参数固定。令 $s$ 为上一拍指令推力在世界系的标称比力，单位 m/s²。
 - **Adaptive** 对应式 (18) 的在线参数更新。取 $y=\Delta v/\Delta t-g_W$，在滑动窗口估计 $\alpha=\operatorname{clip}(\sum s^T y/\sum s^T s,0.65,1.35)$，用于预测 $a=g_W+\alpha s$。此版本采用在线最小二乘，尚未训练论文中的离线预测器。单个比例无法区分质量误差和推力系数误差。
-- **Robust** 对应式 (19)–(22)。将一步位置预测偏差的模截断为 $r_k$，把软走廊半径从 $c$ 减到 $c-(m_0+\gamma r_k)$。用限幅后的 $y-s$ 补偿平移加速度。默认使用仿真真值反馈，尚未接入论文的 EKF。此原型单独使用标称参数，未叠加 Adaptive 的更新。传感器噪声与时延会影响差分残差。
+- **Robust** 对应式 (19)–(22)。将一步位置预测偏差的模截断为 $r_k$，把软走廊半径从 $c$ 减到 $c-(m_0+\gamma r_k)$。用限幅后的 $y-s$ 补偿平移加速度。默认使用仿真真值反馈，可切换到 V6 的[统一 ESKF](eskf.md)。此原型单独使用标称参数，未叠加 Adaptive 的更新。传感器噪声与时延会影响差分残差。
 
 ## 可验证范围
 
-[测试](../tests/test_cape.py)覆盖组合限制、分环共用姿态控制、整机绕过姿态与分配、参考预览、模型更新、重置、初始偏差和短时平移加偏航跟踪。CPU 合成刚体的惯量和旋翼参数与 ARL 模型不同。Isaac Lab / PhysX 闭环、实际估计器、求解耗时分布、参数整定及鲁棒性实验仍需单独验证。
+[测试](../tests/test_cape.py)覆盖组合限制、分环共用姿态控制、整机绕过姿态与分配、参考预览、模型更新、重置、初始偏差和短时平移加偏航跟踪。CPU 合成刚体的惯量和旋翼参数与 ARL 模型不同。八组均测试了 ESKF 反馈接线。Isaac Lab / PhysX 闭环、求解耗时分布、参数整定及鲁棒性实验仍需单独验证。
 
 记录中可查 `controller.position_control`、`controller.attitude_control` 或 `controller.full_state`。NMPC 的 `thrust_scale`、`disturbance_w_m_s2`、`margin_m` 和 `prediction_cost` 分别记录比例、加速度补偿、走廊收紧量与内部代价。用 `control_updated` 筛选实际计算时刻。
