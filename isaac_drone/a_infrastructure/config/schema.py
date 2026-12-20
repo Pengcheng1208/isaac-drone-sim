@@ -255,8 +255,9 @@ def validate_config(config: dict) -> None:
             _integer(seed, f"seeds.{name}", 0)
     _validate_simulation(config["simulation"])
     _validate_recording(config.get("recording", DEFAULT_RECORDING), config["simulation"]["dt"])
-    _validate_sensors(config.get("sensors", DEFAULT_SENSORS), config["simulation"])
-    _validate_estimation(config.get("estimation", DEFAULT_ESTIMATION))
+    sensors = config.get("sensors", DEFAULT_SENSORS)
+    _validate_sensors(sensors, config["simulation"])
+    _validate_estimation(config.get("estimation", DEFAULT_ESTIMATION), sensors)
     _validate_scene(config["scene"])
     _validate_vehicle(config["vehicle"], config["scene"])
     FlightLimits.from_config(config["limits"])
@@ -339,7 +340,7 @@ def _validate_sensors(sensors, simulation):
         raise ConfigurationError(f"sensors: {error}") from error
 
 
-def _validate_estimation(estimation):
+def _validate_estimation(estimation, sensors):
     _keys(estimation, {"mode", "kind"}, {"mode", "kind"}, "estimation")
     if estimation["mode"] not in ESTIMATION_MODES:
         raise ConfigurationError(f"estimation.mode must be one of {list(ESTIMATION_MODES)}")
@@ -348,6 +349,10 @@ def _validate_estimation(estimation):
         if estimation["kind"] not in (None, "passthrough"):
             raise ConfigurationError("estimation.kind must be null for truth feedback")
         return
+    from isaac_drone.e_sensing.sensors import SENSOR_ORDER
+
+    if not sensors["enabled"] or not any(sensors[name]["enabled"] for name in SENSOR_ORDER):
+        raise ConfigurationError("estimation.mode=closed_loop requires enabled sensors")
     estimator_factory(estimation["kind"])
 
 

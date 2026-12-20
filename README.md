@@ -19,7 +19,7 @@ python analyze.py
 
 螺旋任务默认沿三维路径以 3 m/s 巡航，最大切向加速度为 3 m/s²。两项都可以在实验文件里设置，时长随之计算。[五档速度对照](configs/04_experiments/helix_speed_sweep.yaml)和[参数说明](docs/experiments.md)给出了预检方法。
 
-无界面运行会启动独立的 Isaac Sim 进程，仍会使用 GPU。省略 `--config` 默认定点悬停。新入口 `configs/04_experiments/` 默认关闭不确定性，采集传感器数据，使用真值反馈。[带风螺旋示例](configs/04_experiments/helix_wind.yaml)通过风速和机身相对运动计算气动力。转速指令在当前物理步限幅生效。详见[环境实验说明](docs/experiments.md)。
+无界面运行会启动独立的 Isaac Sim 进程，仍会使用 GPU。省略 `--config` 默认定点悬停。新入口 `configs/04_experiments/` 默认关闭物理扰动，记录带噪声的传感器读数，控制器直接使用仿真真值。[带风螺旋示例](configs/04_experiments/helix_wind.yaml)通过风速和机身相对运动计算气动力。转速指令在当前物理步限幅生效。详见[环境实验说明](docs/experiments.md)。
 
 ## 批量和数据
 

@@ -13,6 +13,7 @@ from isaac_drone.a_infrastructure.common.rotations import matrix_to_quaternion, 
 from isaac_drone.a_infrastructure.common.types import VehicleState
 from isaac_drone.a_infrastructure.config import (
     DEFAULT_SENSORS,
+    EXPERIMENT_CONFIG,
     HELIX_CONFIG,
     ConfigurationError,
     load_config,
@@ -90,6 +91,36 @@ def test_enabling_sensors_does_not_change_the_flight():
     _, loud = steps(noisy, 40)
     _, loud_without = steps(load_config(overrides=["sensors.enabled=false"]), 40)
     np.testing.assert_array_equal(loud[-1]["external_wrench_b"], loud_without[-1]["external_wrench_b"])
+
+
+def test_truth_feedback_ignores_sensor_seed_but_logs_distinct_measurements():
+    def flight(seed):
+        return steps(load_config(EXPERIMENT_CONFIG, [f"seeds.sensors={seed}"]), 44)[1]
+
+    a, b = flight(7), flight(8)
+    assert not np.array_equal(a[-1]["sensors"]["gps"]["position_w_m"], b[-1]["sensors"]["gps"]["position_w_m"])
+    for left, right in zip(a, b):
+        np.testing.assert_array_equal(left["motor_command_rps"], right["motor_command_rps"])
+        np.testing.assert_array_equal(left["basic"]["position_w_m"], right["basic"]["position_w_m"])
+
+
+def test_filter_requires_sampling_and_only_gets_measured_channels(passthrough):
+    options = ["estimation.mode=closed_loop", "estimation.kind=passthrough"]
+    with pytest.raises(ConfigurationError, match="enabled sensors"):
+        load_config(EXPERIMENT_CONFIG, [*options, "sensors.enabled=false"])
+    closed, records = steps(load_config(EXPERIMENT_CONFIG, options), 44)
+    inputs = closed.state_provider.last_readings
+    for name, fields in {
+        "imu": {"accelerometer_m_s2", "gyroscope_rad_s"},
+        "magnetometer": {"magnetic_field_ut"},
+        "barometer": {"altitude_m"},
+        "gps": {"position_w_m", "velocity_w_m_s"},
+    }.items():
+        logged = records[-1]["sensors"][name]
+        assert set(inputs[name]) == fields | {"time_s"}
+        assert any(key.startswith("true_") for key in logged)
+        for field, value in inputs[name].items():
+            np.testing.assert_array_equal(value, logged[field])
 
 
 def test_each_mode_records_its_state_source_and_estimation_fields(passthrough):

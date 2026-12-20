@@ -83,7 +83,7 @@ Each step record has two more top-level fields. They are written only to `teleme
 
 ### `sensors`
 
-When `sensors.enabled: false`, this field is `null`. Otherwise it contains four keys, `imu`, `magnetometer`, `barometer`, and `gps`, and each key is `null` when no reading is published in this step. The readings are synthesized from the simulation ground truth at the start/end of this step. They are generated at the end of the step and passed to the state provider (`update`) before the controller reads the state in the next step, so the estimator only ever sees past data.
+When `sensors.enabled: false`, this field is `null`. Otherwise it contains four keys, `imu`, `magnetometer`, `barometer`, and `gps`, and each key is `null` when no reading is published in this step. The readings are synthesized from the simulation ground truth at the start/end of this step. The same noisy sensor model runs in both feedback modes. In truth mode readings are logged independently. In closed loop each released measurement is passed to the estimator before the next control step.
 
 | Sensor | Reading fields | Ground truth recorded with it |
 |---|---|---|
@@ -92,7 +92,7 @@ When `sensors.enabled: false`, this field is `null`. Otherwise it contains four 
 | `barometer` (50 Hz) | `altitude_m` (world z of the mounting point) | `true_altitude_m` |
 | `gps` (10 Hz, 0.12 s delay) | `position_w_m`, `velocity_w_m_s` (local ENU position/velocity of the antenna, not latitude and longitude) | `true_position_w_m`, `true_velocity_w_m_s` |
 
-Each reading has its own `time_s`, which is the time the reading describes, that is, the end of the step in which it was sampled. A sensor with delay (only GPS by default) appears in the record `delay_s/dt` steps after sampling. At that point the reading's `time_s` is one delay earlier than the record's `post_step_state.time_s`, so plots and estimators should both use the reading's own `time_s`. The `true_*` fields are noise-free ideal values used to draw the "reading vs ground truth" plots and to compute the sensor error; the estimator should not read them.
+Each reading has its own `time_s`, which is the time the reading describes, that is, the end of the step in which it was sampled. A sensor with delay (only GPS by default) appears in the record `delay_s/dt` steps after sampling. At that point the reading's `time_s` is one delay earlier than the record's `post_step_state.time_s`, so plots and estimators should both use the reading's own `time_s`. The `true_*` fields are noise-free ideal values used to draw the "reading vs ground truth" plots and to compute the sensor error. The estimator update excludes those fields and the simulated motor interference diagnostic.
 
 ### `estimation`
 

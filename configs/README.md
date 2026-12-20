@@ -24,11 +24,17 @@
 
 - [轨迹模块](02_modules/trajectories/helix.yaml)定义半径 1 m、5 圈、爬升 5 m 的参考轨迹，继承起飞和完成条件。[控制模块](02_modules/controllers/helix.yaml)提供这条轨迹的专用增益与限制。
 - [螺旋任务](03_tasks/helix.yaml)配置地面起转、起飞、螺旋和终点悬停。直接运行任务层会使用任务的传感器误差。单桨随机偏差需通过实验开关启用。
-- [螺旋实验](04_experiments/helix.yaml)继承螺旋任务，选择位置 PID 和几何姿态控制，默认关闭不确定性，保留传感器采样与仿真真值反馈。
+- [螺旋实验](04_experiments/helix.yaml)继承螺旋任务，选择位置 PID 和几何姿态控制，默认关闭物理扰动，记录带噪声的测量数据，飞控使用仿真真值。
 
 任务回答“飞什么、怎么飞”，实验回答“选哪个任务、在什么条件下跑、比较什么”。任务文件也可以单独运行。现有 [batch.yaml](04_experiments/batch.yaml) 用悬停任务比较两组位置增益。
 
 [五种位置环](04_experiments/cape_cascaded.yaml)和[三种整机控制](04_experiments/cape_full_state.yaml)是交给 `batch.py` 的两份批量配置。[控制方法和实验步骤](../docs/cape.md)说明了如何更换轨迹。
+
+## 传感器与反馈来源
+
+[传感器配置](02_modules/sensors/pixhawk.yaml)包含五路测量的固有误差、采样延迟和随机种子。`sensors.enabled` 决定是否采样。`estimation.mode` 决定飞控读取的状态。使用 `truth` 可以在记录带噪读数的同时直接用真值控制。`closed_loop` 需要有效的传感器输入和已实现的滤波器，目前尚无可用的融合算法。
+
+[物理不确定性开关](02_modules/uncertainty/switches.yaml)只控制模型失配、执行器偏差和环境扰动。旧实验中的 `uncertainty.sensors` 整段需要删除，`seeds.sensors` 仍可在实验层覆盖。
 
 ## 速度对照实验
 
@@ -50,7 +56,7 @@ python batch.py --config configs/04_experiments/helix_motor.yaml --dry-run --gri
 
 ## 风场对照实验
 
-[带风螺旋实验](04_experiments/helix_wind.yaml)沿用相同的速度与切向加速度，采用[示例气动参数](02_modules/environment/wind_demo.yaml)。传感器误差和模型失配仍然关闭。下列命令预检同一轨迹的两种环境条件。
+[带风螺旋实验](04_experiments/helix_wind.yaml)沿用相同的速度与切向加速度，采用[示例气动参数](02_modules/environment/wind_demo.yaml)。模型失配仍然关闭，传感器沿用相同的噪声参数。下列命令预检同一轨迹的两种环境条件。
 
 ```bash
 python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid 'uncertainty.environment.wind=[false,true]'

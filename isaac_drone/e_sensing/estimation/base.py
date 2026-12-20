@@ -23,7 +23,7 @@ class Estimator(Protocol):
     """A filter fed once per completed physics step; queried for the state at the loop time.
 
     ``update`` receives the ``SensorSuite`` readings of the step just finished
-    (each entry a reading mapping or None) and must only use them. ``read_state``
+    (each entry a timestamped measurement or None) without truth or diagnostic fields. ``read_state``
     is query-only and must return the estimate at exactly ``time_s``; the
     controller requires strictly increasing time stamps. ``diagnostics`` returns
     JSON-ready values for the record: at least ``covariance_diag`` (list or None)

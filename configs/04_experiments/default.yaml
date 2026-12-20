@@ -1,4 +1,4 @@
-# V6 悬停基准。默认关闭不确定性，保留传感器采样。
+# V6 悬停基准。默认关闭物理扰动，使用仿真真值反馈，保留带噪声的传感器记录。
 extends:
   - ../03_tasks/arl_robot_1.yaml
   - ../02_modules/uncertainty/switches.yaml

@@ -1,4 +1,4 @@
-"""Experiment switches for existing physical and measurement error models."""
+"""Experiment switches for model, actuator and environmental effects."""
 
 from isaac_drone.a_infrastructure.common.validation import ConfigurationError
 
@@ -11,16 +11,6 @@ def seed_for(config: dict, domain: str) -> int:
 
 SWITCHES = {
     "model": {"mass", "inertia_x", "inertia_y", "inertia_z", "thrust_coefficient", "reaction_torque"},
-    "sensors": {
-        "accelerometer",
-        "gyroscope",
-        "magnetometer",
-        "barometer",
-        "gps",
-        "vibration",
-        "bias_drift",
-        "measurement_delay",
-    },
     "environment": {"wind"},
     "actuator": {"thrust_coefficient"},
 }
@@ -65,42 +55,4 @@ def apply_switches(config: dict) -> None:
     if "thrust_coefficient" not in actuator:
         low, high = thrusters["thrust_const_range"]
         thrusters["thrust_const_range"] = [(low + high) / 2] * 2
-    _select_sensors(config["sensors"], selected("sensors"))
     config["effects"]["wind"]["enabled"] = "wind" in selected("environment")
-
-
-def _select_sensors(sensors: dict, selected: set[str]) -> None:
-    """Keep mounting geometry, sampling and truth channels independent of measurement errors."""
-    imu = sensors["imu"]
-    mag = sensors["magnetometer"]
-    for name, params in (
-        ("accelerometer", imu["accelerometer"]),
-        ("gyroscope", imu["gyroscope"]),
-        ("magnetometer", mag["model"]),
-    ):
-        if name not in selected:
-            params.update(
-                measurement_range=None,
-                resolution=0.0,
-                constant_bias=0.0,
-                axes_misalignment=0.0,
-                noise_density=0.0,
-                temperature_bias=0.0,
-                temperature_scale_factor=0.0,
-            )
-        if "bias_drift" not in selected:
-            params.update(bias_instability=0.0, random_walk=0.0)
-    if "gyroscope" not in selected:
-        imu["gyroscope"]["acceleration_bias"] = 0.0
-    imu["vibration"]["enabled"] = "vibration" in selected
-    if "magnetometer" not in selected:
-        mag["motor_interference_b_ut_per_n15"] = [0.0] * 3
-    if "barometer" not in selected:
-        sensors["barometer"].update(constant_bias_m=0.0, noise_density_m_sqrt_hz=0.0)
-    if "bias_drift" not in selected:
-        sensors["barometer"]["bias_instability_m"] = 0.0
-    if "gps" not in selected:
-        sensors["gps"].update(horizontal_accuracy_m=0.0, vertical_accuracy_m=0.0, velocity_accuracy_m_s=0.0)
-    if "measurement_delay" not in selected:
-        for name in ("imu", "magnetometer", "barometer", "gps"):
-            sensors[name]["delay_s"] = 0.0

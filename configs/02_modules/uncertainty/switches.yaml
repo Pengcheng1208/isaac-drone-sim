@@ -1,8 +1,7 @@
-# 开关负责选择误差来源。各项幅值由对应的物理、传感器、环境配置提供。
+# 这里只控制模型失配、执行器偏差和环境扰动。
 # 若没有指定独立种子，该项使用 simulation.seed。
 seeds:
   actuator: null
-  sensors: null
   environment: null
 
 uncertainty:
@@ -14,15 +13,6 @@ uncertainty:
     inertia_z: false
     thrust_coefficient: false # 四桨共用 model_mismatch.thrust_coefficient_ratio，关闭时为 1
     reaction_torque: false
-  sensors:                   # 不改变传感器是否采样
-    accelerometer: false
-    gyroscope: false
-    magnetometer: false
-    barometer: false
-    gps: false
-    bias_drift: false
-    vibration: false
-    measurement_delay: false
   environment:
     wind: false              # 一起启用风速场和机身气动力
   actuator:

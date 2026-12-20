@@ -33,6 +33,7 @@ from isaac_drone.e_sensing.estimation import (
     estimation_errors,
 )
 from isaac_drone.e_sensing.sensors import DEFAULT_ATTITUDE_PAIRING, build_sensor_suite
+from isaac_drone.e_sensing.sensors.suite import estimator_readings
 from isaac_drone.f_data.recording.measurements import build_basic_record
 
 SPIN_UP_PHASE = "spin_up"
@@ -54,6 +55,8 @@ class MotionControlLoop:
         self.estimation_mode = estimation["mode"]
         if self.estimation_mode not in ESTIMATION_MODES:
             raise ConfigurationError(f"estimation.mode must be one of {list(ESTIMATION_MODES)}")
+        if self.estimation_mode == "closed_loop" and self.sensors is None:
+            raise ConfigurationError("estimation.mode=closed_loop requires enabled sensors")
         self.estimator_kind = estimation["kind"]
         self._injected_provider = state_provider
         if state_provider is not None:
@@ -392,7 +395,7 @@ class MotionControlLoop:
         if self.state_provider is not self.backend:
             update = getattr(self.state_provider, "update", None)
             if update is not None:
-                update(readings)
+                update(estimator_readings(readings))
         self._record["sensors"] = readings
         self._record["estimation"] = self._estimation_record(truth)
         if self.mission is not None:

@@ -1,6 +1,6 @@
 # Version6 实验配置
 
-单次实验从 `configs/04_experiments/` 下的 `default.yaml`（定点悬停）、`line.yaml`（水平直线）或 `helix.yaml`（螺旋上升）开始。三个入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留传感器采样，默认关闭不确定性。
+单次实验从 `configs/04_experiments/` 下的 `default.yaml`（定点悬停）、`line.yaml`（水平直线）或 `helix.yaml`（螺旋上升）开始。三个入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留带噪声的传感器记录，默认关闭物理扰动。
 
 在仓库根目录执行以下命令。第一行只检查配置和 USD 文件，第二行在 Isaac Lab 环境里运行无界面实验。
 
@@ -107,19 +107,29 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 | `02_modules/controllers/cascaded.yaml` | 分层控制选择。默认使用 `position: pid` 配合 `attitude: geometric` |
 | `01_base/controllers/geometric.yaml`、`02_modules/controllers/helix.yaml` | 默认增益和限制、螺旋任务专用覆盖值 |
 | `02_modules/trajectories/hold.yaml`、`02_modules/trajectories/helix.yaml` | 参考轨迹与任务完成判据 |
-| `02_modules/sensors/pixhawk.yaml` | 采样频率、安装位置、误差幅值、延迟与反馈选择 |
+| `02_modules/sensors/pixhawk.yaml` | 采样、安装位置、噪声与偏差、延迟、传感器种子与反馈来源 |
 | `02_modules/environment/effects.yaml`、`wind_demo.yaml` | 风速分布与机身气动参数、未标定的演示值 |
-| `02_modules/uncertainty/switches.yaml` | 不确定性总开关、分项开关、独立种子 |
+| `02_modules/uncertainty/switches.yaml` | 模型、执行器和环境的开关及执行器和环境种子 |
 
-## 开关的生效规则
+## 传感器与反馈来源
+
+所有实验共用 [pixhawk.yaml](../configs/02_modules/sensors/pixhawk.yaml)。传感器采样时保留各自的噪声、偏差、漂移、振动、量化和延迟设置。GPS 默认在 0.10 s 采样，经过 0.12 s 延迟后于 0.22 s 发布第一条读数。调整物理扰动开关不会清零这些参数。传感器种子 `seeds.sensors` 在这份文件中配置，留空时继承 `simulation.seed`。
+
+| `estimation.mode` | 控制器输入 | 测量数据 |
+|---|---|---|
+| `truth` | 仿真真值 | 默认采样并记录，用于离线分析 |
+| `closed_loop` | 滤波器输出 | 带时间戳的测量进入滤波器，真值对照字段只供记录和评估 |
+
+目前没有注册可用于飞行的融合算法。请使用 `mode: truth` 和 `kind: null`。缺少滤波器或关闭全部采样时，`closed_loop` 会在启动前报错。旧实验需要删除 `uncertainty.sensors` 和对应的批量变量。对比两种反馈时应保持物理扰动、参考轨迹和各随机种子一致。
+
+## 物理不确定性开关
 
 仅当 `uncertainty.enabled` 和相应分项均为 `true` 时，系统才会采用该项配置值。每次加载都从原始 YAML 重新解析，开关关闭不会改写文件。目录中的 `config.json` 保存本次实际生效的参数。修改实验时请从 YAML 入口重新加载，避免从已置零的记录反推原始参数。
 
 - **模型失配**。使用 `uncertainty.model` 中的质量、三轴惯量、推力系数和反扭矩比例开关。关闭时相应比例为 1。开启时需在 `model_mismatch` 指定希望测试的比例。
 - **旋翼推力**。转速在当前物理步限幅生效，零指令立即停转。`uncertainty.actuator.thrust_coefficient` 单独启用各桨独立偏差。地面起飞的平滑起转由 `vehicle.launch.spin_up_s` 指定。
-- **测量**。`uncertainty.sensors` 中的传感器分项选择各自静态误差、量化与白噪声，GPS 分项还包括位置相关噪声。`bias_drift` 单独控制三轴传感器和气压计的漂移，`vibration` 控制 IMU 振动，`measurement_delay` 控制各通道延迟。开关不改变采样和安装位置。真值反馈下，改变测量误差只影响记录的传感器读数。正式实验使用 `estimation.mode: truth` 和 `kind: null`。旧版真值配置中的 `kind: passthrough` 会被忽略。透传实现只在测试中加载。仅保留 `truth` 和 `closed_loop`。后者需要已注册的融合算法，目前选择它会在仿真启动前报错。
 - **环境**。`uncertainty.environment.wind` 联动风场和机身阻力。OU 随机过程只生成风速。每个物理步根据机体相对空气速度求一次力和力矩，直接传到物理后端。控制器通过状态反馈感知运动变化。
-- **随机种子**。Isaac 初始化使用 `simulation.seed`，四桨偏差使用独立的 `seeds.actuator`，外界扰动使用 `seeds.environment`，传感器误差使用 `seeds.sensors`。留空时继承 `simulation.seed`。做配对实验时可固定电机和环境种子，仅改变传感器种子。
+- **随机种子**。Isaac 初始化使用 `simulation.seed`，四桨偏差使用独立的 `seeds.actuator`，外界扰动使用 `seeds.environment`。留空时继承 `simulation.seed`。
 
 ## 电机偏差的两种来源
 

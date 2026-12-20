@@ -50,7 +50,7 @@ The full config after overrides is written to `config.json` in the run directory
 | `effects` | Wind velocity and drag coefficients for the single aerodynamic load |
 | `model_mismatch` | Ratio of the plant's actual value to the controller's nominal value: `mass_ratio`, `inertia_ratio`, `thrust_coefficient_ratio`, `reaction_torque_ratio`; all 1 means no mismatch, and the default is all 1 (off) |
 | `scene` / `logging` | Ground and lighting; log directory, the experiment name `run_name` used in the run directory name (`null` = the YAML file name), logging interval, flush interval |
-| `sensors` (optional) | IMU, magnetometer, barometer, and GPS readings synthesized from ground truth, with their error models (see below); when omitted, the default section in `configs/03_tasks/arl_robot_1.yaml` is used (all on). Turning sensors on or off does not change the flight result |
+| `sensors` (optional) | [Pixhawk profile](../configs/02_modules/sensors/pixhawk.yaml) for sampling, intrinsic errors and timing. Legacy configurations that omit the section leave sampling disabled. |
 | `estimation` (optional) | Use `mode: truth` and `kind: null`. Legacy truth configurations may still name an unused passthrough. The only other mode, `closed_loop`, requires a registered sensor filter. No such filter ships yet. |
 
 `vehicle.launch.spin_up_s`: during spin-up, the reference stays at the start point and the motor command is multiplied by a smooth 0→1 envelope, and the trajectory starts only when spin-up ends. For ground takeoff this value must be > 0. For ground takeoff, the trajectory is anchored to the backend ground truth (the physical placement position); for an airborne start, it is anchored to the state the controller sees (which can be the estimator output).
@@ -91,7 +91,9 @@ General rules:
 
 - Every sensor has `enabled`, `rate_hz`, and `delay_s`. The sample rate must divide the physics step rate 1/dt (at 200 Hz it can be 200, 100, 50, 40, 25, 20, 10 …), and the delay must be an integer multiple of dt (the GPS default is 0.12 s = 24 steps).
 - The mounting position `position_b_m` is relative to the origin of the root link (`base_link`). The lever arm relative to the center of mass is computed automatically from the backend's mass properties (the IMU is at the origin by default, so the lever arm is r = −com_b). `orientation_rpy_rad` is the Z-Y-X Euler angles of the sensor frame relative to the body frame.
-- Random numbers are derived from `SeedSequence([simulation.seed, fixed domain tag])`, with one substream per sensor, and they do not overlap with the `SeedSequence(seed)` used by the wind field/OU disturbance. So `simulation.seed` determines both the disturbance and the sensor noise, while turning sensors on or off or changing sensor parameters does not change the flight result.
+- Every enabled channel uses its configured noise, bias and timing in both feedback modes. Physical uncertainty switches do not alter sensor parameters. Remove the old sensor switch group from experiment files and sweeps.
+- `seeds.sensors` in the Pixhawk profile defaults to `simulation.seed`. A dedicated domain tag and independent per-sensor streams keep the sensor draws separate from wind and rotor draws.
+- In `truth` mode, readings are logged independently of controller feedback. In `closed_loop`, at least one sensor and a registered estimator are required. The estimator update receives only measured values and acquisition times.
 - `noise_type`: the (one-sided) spectral density given in datasheets corresponds to MATLAB's default `double-sided`, where the per-sample σ = density·√(fs/2) (10 × density at 200 Hz); for `single-sided`, σ = density·√fs.
 
 | Section | Contents |

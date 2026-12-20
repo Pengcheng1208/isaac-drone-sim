@@ -30,7 +30,7 @@ The four layers describe the cascaded baseline. A controller that supplies rotor
 | `isaac_drone/a_infrastructure/common/` | Shared definitions of state, center-of-mass inertia, trajectory and force/torque (`types`); SO(3) math (`rotations`); numerical checks; plugin parameter parsing (`params`) and registry (`registry`) |
 | `isaac_drone/a_infrastructure/config/` | Strict YAML parsing, `extends` merging, `--set` overrides, checks for duplicate/unknown fields, validation of physical quantities and of relations between fields, local asset checks |
 | `isaac_drone/b_experiments/` | Control and physics scheduling, runner, hooks, batch and resume |
-| `isaac_drone/b_experiments/uncertainty.py` | Per-parameter switches and random seeds |
+| `isaac_drone/b_experiments/uncertainty.py` | Physical uncertainty switches for model, actuators and wind, plus seed lookup |
 | `isaac_drone/c_flight_control/controllers/` | Controller interface, registry and composition of the position and attitude loops |
 | `isaac_drone/c_flight_control/l1_trajectory/` | `SegmentedTrajectory` framework, hold, shared vertical takeoff and start hover, straight line, cylindrical helix, ninth-degree speed ramps with a prescribed cruise speed, feasibility screening, completion criterion at the end point |
 | `isaac_drone/c_flight_control/l2_position/` | Position PID, integral limits, anti-windup and thrust-vector shaping |
@@ -118,7 +118,7 @@ Each physics step runs in the following order:
 3. Convert each thrust to rev/s. Apply the launch envelope and running limits. A zero command stops that rotor immediately.
 4. Sample wind and evaluate the aerodynamic load on the actual simulated vehicle. Apply it once alongside the individual propeller forces and reaction torques.
 5. Call `sim.step()` and `robot.update(dt)`, and record the actual thruster output and state.
-6. At the end of the step, synthesize the sensor readings from the ground truth at the start/end of the step and pass them to the state provider's `update`; `read_state` only queries and does not advance anything. The readings of step k arrive before the controller reads the state in step k+1, so causality is preserved.
+6. Synthesize noisy readings and log them with their reference values. Truth feedback bypasses the readings. For estimated feedback, pass only released measurements and acquisition times to `update` before the next control step.
 
 The ground truth used by the sensor layer is defined in `e_sensing/sensors/truth.py`: the angular rate is the body angular rate at the end of the step, and the specific force is the average over the interval
 

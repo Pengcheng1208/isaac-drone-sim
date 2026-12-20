@@ -4,10 +4,9 @@ Every sensor rate must divide the physics rate and every delay must be a whole
 number of physics steps. A sensor samples at the end of the physics step whose
 end time is a multiple of its period; its reading is released ``delay`` steps
 later and keeps the time stamp of the instant it describes. Random numbers come
-from ``SeedSequence([simulation.seed, SEED_DOMAIN])`` with one child stream per
-sensor in a fixed order, so the flight itself (which draws from
-``SeedSequence(seed)`` in ``effects/pipeline.py``) is unchanged by enabling,
-disabling or reconfiguring sensors.
+from ``SeedSequence([sensor_seed, SEED_DOMAIN])`` with one child stream per
+sensor in a fixed order. The sensor seed defaults to simulation.seed. In truth
+mode, sampling and logging do not change the flight or the disturbance stream.
 """
 
 from __future__ import annotations
@@ -68,6 +67,26 @@ def delay_steps(delay_s: float, dt_s: float, path: str) -> int:
     if not np.isclose(steps, rounded, rtol=1e-9, atol=1e-9):
         raise ValueError(f"{path}.delay_s = {delay:g} s must be a whole number of physics steps of {dt:g} s")
     return int(rounded)
+
+
+# Only measured channels cross the estimator boundary. Simulation truth
+# and the calculated magnetic interference stay in the diagnostic log.
+_MEASUREMENTS = {
+    "imu": ("accelerometer_m_s2", "gyroscope_rad_s"),
+    "magnetometer": ("magnetic_field_ut",),
+    "barometer": ("altitude_m",),
+    "gps": ("position_w_m", "velocity_w_m_s"),
+}
+
+
+def estimator_readings(readings: Mapping | None) -> dict | None:
+    """Retain acquisition times and missing samples for asynchronous fusion."""
+    if readings is None:
+        return None
+    return {
+        name: None if sample is None else {key: sample[key] for key in ("time_s", *_MEASUREMENTS[name])}
+        for name, sample in readings.items()
+    }
 
 
 class SensorSuite:

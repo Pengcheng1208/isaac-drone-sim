@@ -44,7 +44,7 @@ def test_helix_migration_keeps_the_same_reference_and_gains():
     assert new["effects"]["wind"]["start_time_s"] == 2.0
 
 
-def test_default_run_keeps_all_sensor_channels_and_removes_measurement_errors():
+def test_default_truth_run_preserves_noisy_measurements_and_delay():
     config = load_config(EXPERIMENT_CONFIG)
     assert config["logging"]["every_n_steps"] == 1
     dt = config["simulation"]["dt"]
@@ -55,18 +55,23 @@ def test_default_run_keeps_all_sensor_channels_and_removes_measurement_errors():
     def state(step):
         return VehicleState(step * dt, [0, 0, 1.0], [1, 0, 0, 0], np.zeros(3), np.zeros(3))
 
-    for i in range(1, 21):
+    assert set(config["uncertainty"]) == {"enabled", "model", "environment", "actuator"}
+    assert not config["uncertainty"]["enabled"]
+    for i in range(1, 45):
         readings = suite.sample(i, state(i - 1), state(i), {"applied_thrust_n": [3.0] * 4})
+        if i < 44:
+            assert readings["gps"] is None
     imu, gps = readings["imu"], readings["gps"]
-    np.testing.assert_array_equal(imu["accelerometer_m_s2"], imu["true_specific_force_s_m_s2"])
-    np.testing.assert_array_equal(imu["gyroscope_rad_s"], imu["true_angular_velocity_s_rad_s"])
-    np.testing.assert_array_equal(gps["position_w_m"], gps["true_position_w_m"])
-    np.testing.assert_array_equal(gps["velocity_w_m_s"], gps["true_velocity_w_m_s"])
+    assert gps["time_s"] == pytest.approx(0.10)  # Arrives at 0.22 s.
+    assert not np.array_equal(imu["accelerometer_m_s2"], imu["true_specific_force_s_m_s2"])
+    assert not np.array_equal(imu["gyroscope_rad_s"], imu["true_angular_velocity_s_rad_s"])
+    assert not np.array_equal(gps["position_w_m"], gps["true_position_w_m"])
+    assert not np.array_equal(gps["velocity_w_m_s"], gps["true_velocity_w_m_s"])
     mag = readings["magnetometer"]
-    np.testing.assert_array_equal(mag["magnetic_field_ut"], mag["true_magnetic_field_s_ut"])
-    np.testing.assert_array_equal(mag["motor_interference_s_ut"], np.zeros(3))
+    assert not np.array_equal(mag["magnetic_field_ut"], mag["true_magnetic_field_s_ut"])
+    assert np.any(mag["motor_interference_s_ut"])
     baro = readings["barometer"]
-    assert baro["altitude_m"] == baro["true_altitude_m"]
+    assert baro["altitude_m"] != baro["true_altitude_m"]
 
 
 def test_each_grid_point_resolves_from_original_values_and_master_masks_subswitches():
@@ -82,21 +87,19 @@ def test_each_grid_point_resolves_from_original_values_and_master_masks_subswitc
         "effects.aerodynamic.quadratic_drag_b_kg_m=[0,0,0]",
         "effects.aerodynamic.angular_linear_drag_b_nm_s=[[0,0,0],[0,0,0],[0,0,0]]",
         "effects.aerodynamic.center_of_pressure_b_m=[0,0,0]",
-        "uncertainty.sensors.accelerometer=true",
-        "uncertainty.sensors.measurement_delay=true",
     ]
     off = resolve_config(tree, overrides, run_name="off")
     on = resolve_config(tree, [MASTER, *overrides], run_name="on")
     assert off["model_mismatch"]["mass_ratio"] == 1.0
     assert not off["effects"]["wind"]["enabled"]
-    assert not off["sensors"]["gps"]["delay_s"]
+    assert off["sensors"] == on["sensors"] == tree["sensors"]
     assert on["model_mismatch"]["mass_ratio"] == 1.1
     assert on["model_mismatch"]["inertia_ratio"] == [1, 1, 1.1]
     assert on["effects"]["wind"]["enabled"]
     assert on["effects"]["wind"]["velocity_w_m_s"] == [1, 0, 0]
     imu = on["sensors"]["imu"]
     assert imu["accelerometer"]["noise_density"] > 0
-    assert imu["gyroscope"]["noise_density"] == 0
+    assert imu["gyroscope"]["noise_density"] > 0
     assert on["sensors"]["gps"]["delay_s"] == 0.12
     assert tree == load_yaml_tree(EXPERIMENT_CONFIG)
 
@@ -143,21 +146,17 @@ def test_invalid_overrides_rejected_before_flight(override):
         load_config(EXPERIMENT_CONFIG, [override])
 
 
-def test_reenabling_retained_error_sources_matches_task_parameters():
-    requested = [
-        "sensors.accelerometer",
-        "sensors.gyroscope",
-        "sensors.magnetometer",
-        "sensors.barometer",
-        "sensors.gps",
-        "sensors.bias_drift",
-        "sensors.vibration",
-        "sensors.measurement_delay",
-        "actuator.thrust_coefficient",
-    ]
-    restored = load_config(
-        EXPERIMENT_CONFIG.with_name("helix.yaml"), [MASTER, *(f"uncertainty.{key}=true" for key in requested)]
-    )
-    v5 = load_config(HELIX_CONFIG)
-    for section in ("sensors", "effects", "model_mismatch", "vehicle"):
-        assert restored[section] == v5[section]
+def test_stale_sensor_switch_group_is_rejected_even_when_master_is_off():
+    tree = load_yaml_tree(EXPERIMENT_CONFIG)
+    tree["uncertainty"]["sensors"] = {"gps": False}
+    with pytest.raises(ConfigurationError, match=r"unknown groups.*sensors"):
+        resolve_config(tree, run_name="old")
+
+
+@pytest.mark.parametrize("name", ["default", "helix", "line", "helix_wind", "helix_motor"])
+def test_physical_switches_never_rewrite_the_sensor_profile(name):
+    path = EXPERIMENT_CONFIG.with_name(name + ".yaml")
+    profile = load_config(HELIX_CONFIG)["sensors"]
+    for enabled in ("false", "true"):
+        cfg = load_config(path, [f"uncertainty.enabled={enabled}"])
+        assert cfg["sensors"] == profile
