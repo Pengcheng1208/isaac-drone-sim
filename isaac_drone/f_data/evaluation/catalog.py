@@ -195,6 +195,13 @@ def _rotor_wind(rotor: dict) -> str | None:
     return ", ".join(pieces) or None
 
 
+def _com_offset_text(mismatch: dict) -> str | None:
+    offset = mismatch.get("com_offset_b_m")
+    if offset is None or not any(offset):
+        return None
+    return "(" + ", ".join(_g(x) for x in offset) + ") m"
+
+
 def settings_line(config: dict) -> str | None:
     """One line of the physics settings that differ from an ideal plant, None for pre-schema-2 configs.
 
@@ -227,6 +234,8 @@ def settings_line(config: dict) -> str | None:
         value = mismatch.get(key)
         if value is not None and any(float(item) != 1.0 for item in (value if isinstance(value, list) else [value])):
             parts.append(f"{label} ×{_vector(value, '', ',')}")
+    if offset := _com_offset_text(mismatch):
+        parts.append(f"CoM offset {offset}")
     vehicle = config.get("vehicle") or {}
     inertia = vehicle.get("rotor_inertia_kg_m2")
     if inertia:
@@ -310,6 +319,8 @@ def _settings_rows(config: dict) -> list[tuple[str, str]]:
     mismatch = config.get("model_mismatch") or {}
     ratios = [f"{label} ×{_vector(mismatch[key])}" for key, label in _MISMATCH if mismatch.get(key) is not None]
     rows.append(("Model mismatch (plant / controller)", ", ".join(ratios) or "none"))
+    if offset := _com_offset_text(mismatch):
+        rows.append(("CoM offset (plant minus controller, body XYZ)", offset))
     vehicle = config.get("vehicle") or {}
     inertia = vehicle.get("rotor_inertia_kg_m2")
     rows.append(("Rotor gyroscopic torque", f"on, J_r {inertia:g} kg·m²" if inertia else "off"))

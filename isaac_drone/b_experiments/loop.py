@@ -24,7 +24,7 @@ from isaac_drone.c_flight_control.l1_trajectory.takeoff import EntryCheck, Fligh
 from isaac_drone.c_flight_control.l1_trajectory.timing import smooth_start
 from isaac_drone.c_flight_control.l4_allocation.allocator import AllocationResult, BoundedAllocator
 from isaac_drone.d_simulation.environment import build_effects
-from isaac_drone.d_simulation.vehicle.parameters import nominal_mass, thrust_to_motor_speeds
+from isaac_drone.d_simulation.vehicle.parameters import nominal_allocation, nominal_mass, thrust_to_motor_speeds
 from isaac_drone.e_sensing.estimation import (
     DEFAULT_ESTIMATION,
     ESTIMATION_MODES,
@@ -123,8 +123,7 @@ class MotionControlLoop:
         self._motor_calibration = self.backend.nominal_motor_parameters()
         parameters = self._motor_calibration
         gravity = np.array(self.config["simulation"]["gravity"], dtype=float)
-        nominal_matrix = matrix.copy()
-        nominal_matrix[5] /= self.mismatch["reaction_torque_ratio"]
+        nominal_matrix = nominal_allocation(matrix, self.mismatch)
         self.vehicle = VehicleModel(
             nominal_mass(self.backend.mass_properties(), self.mismatch),
             gravity,

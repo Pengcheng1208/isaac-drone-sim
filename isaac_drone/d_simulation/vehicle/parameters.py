@@ -7,10 +7,30 @@ from isaac_drone.a_infrastructure.common.validation import finite_array
 from isaac_drone.b_experiments.uncertainty import seed_for
 
 
+def _com_offset(mismatch: dict) -> np.ndarray:
+    """Physical minus assumed centre of mass, in body coordinates [m]."""
+    return finite_array(mismatch.get("com_offset_b_m", (0.0, 0.0, 0.0)), (3,), "com_offset_b_m")
+
+
+def nominal_allocation(matrix: np.ndarray, mismatch: dict) -> np.ndarray:
+    """Translate the moment reference from physical CoM to controller CoM.
+
+    For rotor i the assumed arm is (p_i - c_actual) + (c_actual - c_nominal).
+    The upright vehicle has reaction torques along body Z. Scale those first,
+    so reaction-torque mismatch never rescales a lever-arm correction.
+    """
+    nominal = finite_array(matrix, (6, 4), "allocation matrix")
+    nominal[5] /= mismatch["reaction_torque_ratio"]
+    nominal[3:] += np.cross(_com_offset(mismatch), nominal[:3].T).T
+    return nominal
+
+
 def nominal_mass(truth: MassProperties, mismatch: dict) -> MassProperties:
     scale = np.diag(1.0 / np.sqrt(np.asarray(mismatch["inertia_ratio"], dtype=float)))
     inertia = scale @ truth.inertia_com_b @ scale
-    return MassProperties(truth.mass_kg / mismatch["mass_ratio"], inertia, truth.com_b)
+    # The controller assumes these are central inertias. A CoM identification
+    # error does not move the plant or implicitly enable inertia mismatch.
+    return MassProperties(truth.mass_kg / mismatch["mass_ratio"], inertia, truth.com_b - _com_offset(mismatch))
 
 
 def nominal_motor(coefficients, thrust_range) -> dict:

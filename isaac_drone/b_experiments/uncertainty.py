@@ -10,7 +10,7 @@ def seed_for(config: dict, domain: str) -> int:
 
 
 SWITCHES = {
-    "model": {"mass", "inertia_x", "inertia_y", "inertia_z", "thrust_coefficient", "reaction_torque"},
+    "model": {"center_of_mass", "mass", "inertia_x", "inertia_y", "inertia_z", "thrust_coefficient", "reaction_torque"},
     "environment": {"wind"},
     "actuator": {"thrust_coefficient"},
 }
@@ -43,6 +43,8 @@ def apply_switches(config: dict) -> None:
 
     model = selected("model")
     mismatch = config["model_mismatch"]
+    if "center_of_mass" not in model:
+        mismatch["com_offset_b_m"] = [0.0, 0.0, 0.0]
     for key in ("mass", "thrust_coefficient", "reaction_torque"):
         if key not in model:
             mismatch[key + "_ratio"] = 1.0

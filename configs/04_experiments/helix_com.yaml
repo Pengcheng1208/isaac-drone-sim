@@ -1,0 +1,8 @@
+# 螺旋轨迹质心失配示例。实际质心相对飞控标称值沿机体 +X 偏移 2 mm。
+extends: helix.yaml
+uncertainty:
+  enabled: true
+  model:
+    center_of_mass: true
+model_mismatch:
+  com_offset_b_m: [0.002, 0.0, 0.0]

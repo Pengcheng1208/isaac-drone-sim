@@ -46,6 +46,14 @@
 python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --dry-run
 ```
 
+## 质心偏移对照实验
+
+[质心失配示例](04_experiments/helix_com.yaml)在标准螺旋任务上仅开启质心失配。`com_offset_b_m` 按机体坐标系 XYZ 给出实际质心减去标称质心，单位为米。示例中飞控使用的质心比实际质心沿机体 X 轴少 2 mm。物理机体不变。
+
+```bash
+python batch.py --config configs/04_experiments/helix_com.yaml --dry-run --grid 'uncertainty.model.center_of_mass=[false,true]'
+```
+
 ## 电机推力对照实验
 
 [电机偏差示例](04_experiments/helix_motor.yaml)同时开启统一系数 0.95 和单桨独立偏差 ±5%。在同一个随机种子下，预检两项分别关闭、分别启用及同时启用的四组组合。

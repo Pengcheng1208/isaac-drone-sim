@@ -257,7 +257,7 @@ endpoint = trajectory.endpoint_position_w
 
 ## 10. Feasibility screening before takeoff
 
-`validate_trajectory_feasibility()` takes the trajectory already reset from the actual initial state, the nominal mass, the full inertia about the center of mass, the actual allocation matrix and the current per-rotor thrust limits, and rejects plans that clearly cannot be executed. It does not change the task parameters automatically, and the check does not assume ideal motors.
+`validate_trajectory_feasibility()` takes the trajectory already reset from the actual initial state, the nominal mass, the full inertia about the center of mass, the nominal allocation matrix and the current per-rotor thrust limits, and rejects plans that clearly cannot be executed. It does not change the task parameters automatically, and the check does not assume ideal motors.
 
 The check has three parts:
 
@@ -307,16 +307,24 @@ $$
 
 All positions, axes and the center of mass here come from the actual loaded result, and $k_{\tau i}$ is read from the corresponding native actuator configuration. The four arm lengths use their actual values and do not have to be equal, and the arm length of the upstream reference matrix in the YAML is not used. $\sigma_i$ is the sign convention of the reaction torque; it is recorded separately from the rotor speed magnitude, and a minus sign by itself does not indicate the wiring direction of the real vehicle.
 
+The controller uses $c_{nom}=c-\Delta c$, where $\Delta c$ is the configured body-frame CoM offset in metres. With unchanged reaction torque calibration the nominal matrix is
+
+$$
+A_{nom,i}= A_i+\begin{bmatrix}0_{3}\\\Delta c\times a_i\end{bmatrix}.
+$$
+
+When reaction torque mismatch is enabled, scale the reaction term by the inverse of its ratio before translating the moment reference. For parallel body +Z rotors, the CoM contribution to actual minus nominal torque is $(-\Delta c_y T,\Delta c_x T,0)$ at equal rotor thrusts between the two models, with $T=\sum_i f_i$. The physical matrix already accounts for this difference.
+
 The allocator solves
 
 $$
 \min_{\underline f\le f\le\overline f}
-\|W(Af-w_d)\|_2^2+\lambda\|f-f_{\mathrm{prev}}\|_2^2.
+\|W(A_{nom}f-w_d)\|_2^2+\lambda\|f-f_{\mathrm{prev}}\|_2^2.
 $$
 
 $W=\mathrm{diag}(\mathrm{weights})$ scales the force and torque residuals numerically, and $\lambda\ge0$ is a smoothing penalty relative to the previous valid thrust command. The weights are interpreted as residual multipliers, so the coefficients in the quadratic cost are the squares of the weights; mixing N and N·m in one cost requires an explicit choice of scale/priority. A nonzero regularization lets a small wrench residual remain in exchange for a smaller command change, so in that case the allocation is no longer strictly error-free.
 
-Each of the four variables has three active states: at the lower bound, free, or at the upper bound. The program enumerates at most $3^4=81$ combinations, solves a least-squares problem for the free variables in each one, and keeps the solution that satisfies the bounds and has the lowest total cost. This is different from computing a pseudo-inverse first and then roughly clipping all motors. The actual allocation matrix, the per-rotor bounds, the allocation result and the unrealized residual are all kept in the log.
+Each of the four variables has three active states: at the lower bound, free, or at the upper bound. The program enumerates at most $3^4=81$ combinations, solves a least-squares problem for the free variables in each one, and keeps the solution that satisfies the bounds and has the lowest total cost. This is different from computing a pseudo-inverse first and then roughly clipping all motors. The actual and nominal allocation matrices, the per-rotor bounds, the allocation result and the unrealized residual are all kept in the log.
 
 ## 13. Units and conversion from thrust to rotor speed
 

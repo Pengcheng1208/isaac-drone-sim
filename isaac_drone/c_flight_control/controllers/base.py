@@ -62,7 +62,7 @@ class FlightLimits:
 
 @dataclass(frozen=True)
 class VehicleModel:
-    """Actual vehicle quantities resolved by the backend after reset (never hand-copied constants)."""
+    """Nominal vehicle parameters and rotor wrench map about the assumed CoM after reset."""
 
     mass_properties: MassProperties
     gravity_w: np.ndarray

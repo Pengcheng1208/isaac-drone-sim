@@ -48,12 +48,16 @@ The full config after overrides is written to `config.json` in the run directory
 | `trajectory` | `kind` + the parameters of that trajectory (see Section 5) |
 | `completion` | Completion criterion for hovering at the end point; `null` means no criterion (the run succeeds once all steps finish) |
 | `effects` | Wind velocity and drag coefficients for the single aerodynamic load |
-| `model_mismatch` | Ratio of the plant's actual value to the controller's nominal value: `mass_ratio`, `inertia_ratio`, `thrust_coefficient_ratio`, `reaction_torque_ratio`; all 1 means no mismatch, and the default is all 1 (off) |
+| `model_mismatch` | Plant-to-controller ratios for mass, inertia, thrust coefficient and reaction torque, plus `com_offset_b_m` for the signed CoM error. Neutral ratios are 1 and the neutral offset is [0, 0, 0]. |
 | `scene` / `logging` | Ground and lighting; log directory, the experiment name `run_name` used in the run directory name (`null` = the YAML file name), logging interval, flush interval |
 | `sensors` (optional) | [Pixhawk profile](../configs/02_modules/sensors/pixhawk.yaml) for sampling, intrinsic errors and timing. Legacy configurations that omit the section leave sampling disabled. |
 | `estimation` (optional) | Use `mode: truth` and `kind: null`. Legacy truth configurations may still name an unused passthrough. The only other mode, `closed_loop`, requires a registered sensor filter. No such filter ships yet. |
 
 `vehicle.launch.spin_up_s`: during spin-up, the reference stays at the start point and the motor command is multiplied by a smooth 0→1 envelope, and the trajectory starts only when spin-up ends. For ground takeoff this value must be > 0. For ground takeoff, the trajectory is anchored to the backend ground truth (the physical placement position); for an airborne start, it is anchored to the state the controller sees (which can be the estimator output).
+
+### Center of mass identification error
+
+Enable both `uncertainty.enabled` and `uncertainty.model.center_of_mass` in experiment profiles. Set `model_mismatch.com_offset_b_m` to three finite numbers in body XYZ order, in metres. This is the physical CoM minus the controller's assumed CoM. Missing offsets in older profiles default to zero. The physical vehicle, truth feedback and sensor mounts stay unchanged. The controller sees the corresponding nominal moment arms in both architectures. See [the paired example](../configs/04_experiments/helix_com.yaml).
 
 ### Rotor coefficient errors
 

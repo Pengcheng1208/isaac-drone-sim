@@ -205,6 +205,9 @@ def load_config(path: str | Path = DEFAULT_CONFIG, overrides=()) -> dict:
 def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
     """Build one independent run from a reusable YAML tree, without re-reading files for each grid point."""
     config = deepcopy(tree)
+    # Older schema-2 files predate the additive CoM error.
+    if isinstance(config.get("model_mismatch"), dict):
+        config["model_mismatch"].setdefault("com_offset_b_m", [0.0, 0.0, 0.0])
     for assignment in overrides:
         apply_override(config, assignment)
     config.setdefault("recording", deepcopy(DEFAULT_RECORDING))
@@ -457,7 +460,12 @@ def _validate_allocation(alloc):
 
 def _validate_mismatch(mismatch):
     fields = {"mass_ratio", "inertia_ratio", "thrust_coefficient_ratio", "reaction_torque_ratio"}
-    _keys(mismatch, fields, fields, "model_mismatch")
+    _keys(mismatch, fields | {"com_offset_b_m"}, fields, "model_mismatch")
+    if "com_offset_b_m" in mismatch:
+        offset = mismatch["com_offset_b_m"]
+        _array(offset, (3,), "model_mismatch.com_offset_b_m")
+        for i, value in enumerate(offset):
+            _number(value, f"model_mismatch.com_offset_b_m[{i}]")
     for field in ("mass_ratio", "thrust_coefficient_ratio", "reaction_torque_ratio"):
         _number(mismatch[field], f"model_mismatch.{field}", positive=True)
     if np.any(_array(mismatch["inertia_ratio"], (3,), "model_mismatch.inertia_ratio") <= 0):

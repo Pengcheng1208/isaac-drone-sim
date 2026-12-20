@@ -36,6 +36,7 @@ def test_helix_config_extends_base_and_only_states_differences():
         assert "motor_model_enabled" not in config["vehicle"]
         assert config["model_mismatch"] == {
             "mass_ratio": 1.0,
+            "com_offset_b_m": [0.0, 0.0, 0.0],
             "inertia_ratio": [1.0, 1.0, 1.0],
             "thrust_coefficient_ratio": 1.0,
             "reaction_torque_ratio": 1.0,

@@ -6,7 +6,8 @@ seeds:
 
 uncertainty:
   enabled: false
-  model:                     # 实际值 / 标称值，见 model_mismatch
+  model:                     # 参数见 model_mismatch
+    center_of_mass: false    # 统一启用三轴质心偏移 com_offset_b_m
     mass: false
     inertia_x: false
     inertia_y: false

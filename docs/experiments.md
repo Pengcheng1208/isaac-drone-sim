@@ -126,10 +126,25 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 
 仅当 `uncertainty.enabled` 和相应分项均为 `true` 时，系统才会采用该项配置值。每次加载都从原始 YAML 重新解析，开关关闭不会改写文件。目录中的 `config.json` 保存本次实际生效的参数。修改实验时请从 YAML 入口重新加载，避免从已置零的记录反推原始参数。
 
-- **模型失配**。使用 `uncertainty.model` 中的质量、三轴惯量、推力系数和反扭矩比例开关。关闭时相应比例为 1。开启时需在 `model_mismatch` 指定希望测试的比例。
+- **模型失配**。使用 `uncertainty.model` 中的质心、质量、三轴惯量、推力系数和反扭矩开关。关闭时质心偏移为零，相应比例为 1。开启时需在 `model_mismatch` 指定希望测试的比例。
 - **旋翼推力**。转速在当前物理步限幅生效，零指令立即停转。`uncertainty.actuator.thrust_coefficient` 单独启用各桨独立偏差。地面起飞的平滑起转由 `vehicle.launch.spin_up_s` 指定。
 - **环境**。`uncertainty.environment.wind` 联动风场和机身阻力。OU 随机过程只生成风速。每个物理步根据机体相对空气速度求一次力和力矩，直接传到物理后端。控制器通过状态反馈感知运动变化。
 - **随机种子**。Isaac 初始化使用 `simulation.seed`，四桨偏差使用独立的 `seeds.actuator`，外界扰动使用 `seeds.environment`。留空时继承 `simulation.seed`。
+
+## 质心位置失配
+
+[helix_com.yaml](../configs/04_experiments/helix_com.yaml) 继承 `helix.yaml`。同时开启 `uncertainty.enabled` 和 `uncertainty.model.center_of_mass` 后，`model_mismatch.com_offset_b_m` 三个分量一起生效。向量固定在机体系，单位为米，定义为实际质心减去标称质心。示例沿机体 +X 偏移 0.002 m，该数值用于演示，常规实验默认零偏移。
+
+物理后端继续使用原来的质心、惯量和旋翼位置。只有飞控认为的质心和相应的推力力臂发生变化。分环控制的推力分配、整机 NMPC 的力矩预测、轨迹可行性检查共享同一标称矩阵。传感器安装位置、质心真值反馈和评估参考点保持不变。
+
+四桨推力沿机体 +Z 时，若只存在质心偏移，实际力矩减标称力矩为 $[-Δy T, Δx T, 0]$，其中 $T$ 是合推力。合推力为 12 N 时，示例产生 +0.024 N·m 的俯仰力矩差。单独的 Z 偏移不改变这组平行推力的力矩。该实验不额外施加外力矩，也不自动改变质量和惯量。
+
+```bash
+python main.py --config configs/04_experiments/helix_com.yaml --visualizer none
+python batch.py --config configs/04_experiments/helix_com.yaml --dry-run --grid 'model_mismatch.com_offset_b_m=[[0,0,0],[0.002,0,0],[0,0.002,0]]'
+```
+
+在 `config.json` 查看生效偏移，`metadata.json` 的 `backend.com_b` 与 `nominal_vehicle.mass_properties.com_b` 分别记录实际和标称质心。分析时可结合横滚、俯仰力矩差和巡航段位置误差。
 
 ## 电机偏差的两种来源
 
