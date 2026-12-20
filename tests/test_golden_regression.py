@@ -1,7 +1,7 @@
 """Closed-loop numerical regression against recorded synthetic-plant traces.
 
 tests/data/golden_synthetic.npz holds the synthetic CPU plant flying the
-speed-controlled helix through its automatic simulation duration and
+speed-controlled tangent-heading helix through its automatic simulation duration and
 the hold config (airborne start at 200 rps) for 5 s. Regenerated with
 scripts/make_golden.py for trajectory-only analytic feedforward and the shared PID. Wind, rotor
 gyroscopic torque and model mismatch are disabled. Rows are subsampled every
@@ -34,7 +34,9 @@ NEUTRAL = [
 
 
 def fly(name, steps=None, stride=None, overrides=()):
-    config = load_config(CONFIGS[name], overrides=[*NEUTRAL, *overrides])
+    # Pin the original tangent-yaw numerical trace independently of the new fixed-yaw default.
+    heading = ["trajectory.yaw_mode=tangent"] if name == "helix" else []
+    config = load_config(CONFIGS[name], overrides=[*NEUTRAL, *heading, *overrides])
     if steps is None:
         steps = physics_step_count(config["simulation"]["duration_s"], config["simulation"]["dt"])
     plant = SyntheticBackend(config)

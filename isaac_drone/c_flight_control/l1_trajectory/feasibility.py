@@ -81,7 +81,7 @@ def validate_trajectory_feasibility(
     lower_thrust_n: np.ndarray,
     upper_thrust_n: np.ndarray,
 ) -> dict:
-    """Check hover, exact yaw-rate peaks, and sampled nominal feedforward.
+    """Check hover, yaw-rate peaks or bounds, and sampled nominal feedforward.
 
     Reset at the intended starting state first. Sample each speed-law piece
     including its boundaries and midpoint, with at least 33 points per piece
@@ -96,7 +96,7 @@ def validate_trajectory_feasibility(
     zero errors or the real motors have instantaneous response. A finite grid
     can miss violations between samples, and no feedback/disturbance reserve
     is assumed. Heading is affine in progress unless the path provides its own
-    analytic peak for a smooth heading transition.
+    analytic peak or conservative upper bound.
     """
     if not isinstance(trajectory, SegmentedTrajectory):
         raise TypeError("Feasibility checks require a SegmentedTrajectory")
@@ -131,12 +131,19 @@ def validate_trajectory_feasibility(
         if segment.yaw_rate_peak_rad_s is not None
         else abs(segment.yaw_change_rad) * laws[name].peak_rate
         for name, segment in segments.items()
+        if segment.yaw_rate_bound_rad_s is None
     }
-    yaw_peak = max(yaw_peaks.values(), default=0.0)
-    for name, peak in yaw_peaks.items():
+    bounds = {
+        name: segment.yaw_rate_bound_rad_s
+        for name, segment in segments.items()
+        if segment.yaw_rate_bound_rad_s is not None
+    }
+    yaw_peak = None if bounds else max(yaw_peaks.values(), default=0.0)
+    for name, peak in (yaw_peaks | bounds).items():
+        check = "upper bound" if name in bounds else "peak"
         if peak > maximum_yaw_rate + 1e-12 * max(1.0, maximum_yaw_rate):
             raise ValueError(
-                f"Analytic {name} yaw-rate peak {peak:.9g} rad/s exceeds "
+                f"Analytic {name} yaw-rate {check} {peak:.9g} rad/s exceeds "
                 f"limits.max_yaw_rate_rad_s={maximum_yaw_rate:.9g}; reduce the requested speed or acceleration, or "
                 "explicitly revise the limit"
             )
@@ -204,7 +211,8 @@ def validate_trajectory_feasibility(
         "sample_count": len(times),
         "sample_times_s": times.tolist(),
         "exact_yaw_rate_peak_by_phase_rad_s": {name: float(peak) for name, peak in yaw_peaks.items()},
-        "exact_yaw_rate_peak_rad_s": float(yaw_peak),
+        "exact_yaw_rate_peak_rad_s": None if yaw_peak is None else float(yaw_peak),
+        "yaw_rate_upper_bound_by_phase_rad_s": bounds,
         "sampled_max_reference_acceleration_m_s2": max(acceleration_norms),
         "sampled_max_required_tilt_rad": max(tilts),
         "sampled_max_desired_angular_speed_rad_s": max(angular_speeds),
@@ -226,7 +234,7 @@ def validate_trajectory_feasibility(
         "upper_thrust_n": upper.tolist(),
         "mass_kg": mass,
         "limitations": [
-            "Finite samples can miss violations between sample times; only yaw-rate peaks are checked analytically.",
+            "Finite samples can miss violations between sample times; yaw rates use analytic peaks or bounds.",
             "Nominal perfect-reference rigid-body feedforward is checked, not feedback-error or disturbance authority.",
             "Actual supplied actuator bounds are instantaneous; lag, command slew and motor/battery dynamics require "
             "separate verification.",

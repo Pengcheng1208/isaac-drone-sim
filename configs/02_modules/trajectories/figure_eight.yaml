@@ -1,7 +1,11 @@
-# 从共用悬停点出发，保持初始航向，完成一圈后回到起点。
+# 从共用悬停点出发，连续飞完所有圈后减速悬停。
 extends: [takeoff.yaml, completion.yaml]
 trajectory:
   kind: figure_eight
+  turns: 5                    # 非零整数，负值反向，左右两个环合计一圈
+  yaw_mode: fixed             # fixed 保持起飞航向，tangent 跟随水平切线
+  yaw_offset_rad: 0.0         # 机头在所选模式基础上的偏移，起步时平滑对齐
+  path_rotation_rad: 0.0      # 整条路径绕起点旋转，相对初始航向，正值逆时针
   cruise_speed_m_s: 3.0
   max_tangential_acceleration_m_s2: 3.0
   x_amplitude_m: 5.0         # 初始航向半幅，单位 m

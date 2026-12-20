@@ -3,3 +3,14 @@ extends:
   - ../03_tasks/square.yaml
   - ../02_modules/uncertainty/switches.yaml
   - ../02_modules/controllers/cascaded.yaml
+
+# 单次实验可取消下列注释覆盖轨迹模块的默认值。
+# trajectory:
+#   turns: 5
+#   yaw_mode: fixed  # fixed 或 tangent
+#   cruise_speed_m_s: 3.0
+#   max_tangential_acceleration_m_s2: 3.0
+#   yaw_offset_rad: 0.0
+#   path_rotation_rad: 0.0
+#   side_m: 10.0
+#   corner_setback_m: 3.0

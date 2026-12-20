@@ -72,6 +72,7 @@ class Segment:
     yaw_rate_peak_rad_s: float | None = None
     is_path: bool = False
     screening_progress: tuple[float, ...] = ()  # Additional arc fractions for narrow features.
+    yaw_rate_bound_rad_s: float | None = None  # Conservative bound for a non-affine tangent heading.
 
 
 class SegmentedTrajectory:

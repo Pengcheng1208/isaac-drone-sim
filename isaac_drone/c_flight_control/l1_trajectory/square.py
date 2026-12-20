@@ -1,4 +1,4 @@
-"""One level square with straight sides and C4 corners parameterized by arc length."""
+"""Level square laps with straight sides and C4 corners parameterized by arc length."""
 
 import math
 from dataclasses import dataclass
@@ -7,8 +7,7 @@ import numpy as np
 from numpy.polynomial.legendre import leggauss
 
 from .base import TRAJECTORIES
-from .closed_path import ClosedPathTrajectory
-from .takeoff import FlightParams
+from .closed_path import ClosedPathParams, ClosedPathTrajectory
 
 _HALF_PI = math.pi / 2
 _NODES, _WEIGHTS = leggauss(24)
@@ -31,7 +30,7 @@ _CORNER_PROJECTION = float(_displacement(1.0)[0])
 
 
 @dataclass(frozen=True)
-class SquareParams(FlightParams):
+class SquareParams(ClosedPathParams):
     side_m: float
     corner_setback_m: float
 
@@ -47,7 +46,7 @@ class SquareParams(FlightParams):
         return self.corner_setback_m / _CORNER_PROJECTION
 
     @property
-    def length_m(self):
+    def lap_length_m(self):
         return 4 * (self.side_m - 2 * self.corner_setback_m + self.corner_length_m)
 
 
@@ -56,14 +55,18 @@ class SquareTrajectory(ClosedPathTrajectory):
     params: SquareParams
 
     @property
-    def screening_progress(self):
+    def lap_screening_progress(self):
         # Include the exact curvature peaks and both joins for each corner.
-        span = self.params.corner_length_m / self.params.length_m
+        span = self.params.corner_length_m / self.params.lap_length_m
         return tuple((i + 0.5) / 4 + span * (k / 16 - 0.5) for i in range(4) for k in range(17))
+
+    def tangent_rate_bound(self):
+        # Peak curvature occurs halfway through the seventh-degree heading transition.
+        return self.params.cruise_speed_m_s * _HALF_PI * (140 / 64) / self.params.corner_length_m
 
     def geometry(self, distance_m):
         p = self.params
-        quarter = p.length_m / 4
+        quarter = p.lap_length_m / 4
         index = min(3, int(distance_m / quarter))
         local = distance_m - index * quarter
         h = p.side_m / 2

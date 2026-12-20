@@ -15,7 +15,7 @@ python -m isaac_drone runs
 python analyze.py
 ```
 
-[圆形、圆角正方形、固定航向螺旋和三维八字](docs/trajectory_comparison.md)共用起飞和起点悬停流程。轨迹按加速、巡航、减速分别记录，结束后保持终点。只比较匀速段时，直接读取每个运行目录的 `cruise.csv`，或执行 `python -m isaac_drone compare runs/A runs/B --phase cruise`。[阶段定义和起点检查](docs/experiments.md)
+[圆形、圆角正方形、固定航向螺旋和三维八字](docs/trajectory_comparison.md)共用起飞和起点悬停流程，默认保持初始航向并连续飞五圈。在[轨迹配置](configs/02_modules/trajectories/)中修改 `turns` 和 `yaw_mode`。轨迹按加速、巡航、减速分别记录，结束后保持终点。只比较匀速段时，直接读取每个运行目录的 `cruise.csv`，或执行 `python -m isaac_drone compare runs/A runs/B --phase cruise`。[阶段定义和起点检查](docs/experiments.md)
 
 螺旋任务默认沿三维路径以 3 m/s 巡航，最大切向加速度为 3 m/s²。两项都可以在实验文件里设置，时长随之计算。[五档速度对照](configs/04_experiments/helix_speed_sweep.yaml)和[参数说明](docs/experiments.md)给出了预检方法。
 

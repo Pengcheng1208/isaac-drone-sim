@@ -8,8 +8,7 @@ import numpy as np
 from numpy.polynomial.legendre import leggauss
 
 from .base import TRAJECTORIES
-from .closed_path import ClosedPathTrajectory
-from .takeoff import FlightParams
+from .closed_path import ClosedPathParams, ClosedPathTrajectory
 
 _NODES, _WEIGHTS = leggauss(16)
 _CELLS = 128
@@ -17,7 +16,7 @@ _STEP = (math.pi / 2) / _CELLS
 
 
 @dataclass(frozen=True)
-class FigureEightParams(FlightParams):
+class FigureEightParams(ClosedPathParams):
     x_amplitude_m: float
     y_amplitude_m: float
     height_m: float
@@ -49,12 +48,12 @@ class FigureEightParams(FlightParams):
         return np.r_[0.0, np.cumsum(refined)]
 
     @property
-    def length_m(self):
+    def lap_length_m(self):
         return float(4 * self._arc[-1])
 
     def angle(self, distance_m):
         """Invert arc length in a bracketed cell, independently for each sample."""
-        quarter = self.length_m / 4
+        quarter = self.lap_length_m / 4
         index = min(3, int(distance_m / quarter))
         local = distance_m - index * quarter
         goal = quarter - local if index % 2 else local
@@ -84,10 +83,23 @@ class FigureEightTrajectory(ClosedPathTrajectory):
     params: FigureEightParams
 
     @property
-    def screening_progress(self):
+    def lap_screening_progress(self):
         # Uniform angle samples give extra spatial resolution near slow parameter speeds.
-        arc = self.params._arc[::4] / self.params.length_m
+        arc = self.params._arc[::4] / self.params.lap_length_m
         return tuple(float(i / 4 + (0.25 - x if i % 2 else x)) for i in range(4) for x in arc)
+
+    def tangent_angle(self, tangent, laps):
+        # The horizontal tangent never points along +Y. Put the angle cut there
+        # so both lobes and every repeated crossing share a continuous yaw.
+        return math.atan2(tangent[0], -tangent[1]) - math.pi / 2
+
+    def tangent_rate_bound(self):
+        # For x = cos²(theta), horizontal squared speed in theta is
+        # A² x + 4 B² (2x-1)². The planar cross product is at most 2 sqrt(2) AB.
+        a, b = self.params.x_amplitude_m, self.params.y_amplitude_m
+        x = max(0.0, 0.5 - (a / b) ** 2 / 32)
+        minimum = a * a * x + 4 * b * b * (2 * x - 1) ** 2
+        return self.params.cruise_speed_m_s * 2 * math.sqrt(2) * a * b / minimum**1.5
 
     def geometry(self, distance_m):
         p = self.params

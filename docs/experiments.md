@@ -13,6 +13,8 @@ python main.py --config configs/04_experiments/helix.yaml --visualizer none
 
 [默认增益](../configs/01_base/controllers/geometric.yaml)按世界系 X、Y、Z 轴依次为 $K_p=[5,5,8]$、$K_d=[6,6,4]$、$K_i=[0.5,0.5,0.5]$。悬停、直线、螺旋和 ESKF 组沿用这套参数。D 项直接使用速度误差。姿态环按[解析前馈](spiral_math.md)计算期望角速度和角加速度。原来使用推力差分的配置见 [2a55f21](https://github.com/Pengcheng1208/isaac-drone-sim/tree/2a55f215d1ee342a79c583a9544bcc66062a0fc3/configs)。
 
+以下旧螺旋整定记录使用切向航向。要复现请设置 `trajectory.yaw_mode=tangent`。新的五圈固定航向结果见[四轨迹对照](trajectory_comparison.md)。
+
 在 CPU 合成刚体上移除反馈差分后，旧高增益螺旋组失稳。旧 ESKF 配置在种子 0–5 中有 3 次未通过起点检查。比较多组水平增益后，保留 ESKF 对照组的 P、I 和垂直 D，将水平 D 从 2.5 调到 6。筛选要求按时通过原起点检查、完成轨迹并连续悬停 2 s。姿态增益、估计器及验收条件保持不变。
 
 | 3 m/s 匀速巡航 | 真值反馈位置 RMSE | ESKF 各次位置 RMSE 的均值 | ESKF 各次范围 |

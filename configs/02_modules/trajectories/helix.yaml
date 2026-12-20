@@ -6,7 +6,7 @@ trajectory:
   max_tangential_acceleration_m_s2: 3.0  # 只影响螺旋段的加速和减速
   radius_m: 1.0                 # 恒定半径 [m]
   turns: 5.0                    # 正数从 +Z 看逆时针；允许负数/非整数
-  climb_height_m: 5.0           # 螺旋段增高 [m]；不是整个任务最终绝对 Z
+  climb_height_m: 5.0           # 全部圈数合计升高 [m]
   initial_phase_rad: -1.5707963267948966  # -π/2：切向机头与初始机头一致，起飞时不用转头
-  yaw_mode: tangent             # fixed 或 tangent；tangent 沿水平切线转向
-  yaw_offset_rad: 0.0
+  yaw_mode: fixed               # fixed 或 tangent；tangent 沿水平切线转向
+  yaw_offset_rad: 0.0           # 相对初始航向或水平切线的偏移，单位 rad

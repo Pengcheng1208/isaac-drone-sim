@@ -1,22 +1,28 @@
 # 四条固定航向轨迹的对照实验
 
-一次选择一个入口。四组都从地面起转，垂直上升 1 m，悬停 2 s 并通过起点检查，再沿轨迹加速、巡航、减速，最后悬停。全程保持起飞时的航向，滚转和俯仰由控制器决定。共用同一架无人机、位置 PID、几何姿态环和九次速度过渡曲线。
+一次选择一个入口。默认连续飞 5 圈，第一圈起步时加速，最后一圈结束前减速。中间各圈共用同一条时间律，不重复起飞或悬停。四组都从地面起转，垂直上升 1 m，悬停 2 s 并通过起点检查，再沿轨迹加速、巡航、减速，最后悬停。全程保持起飞时的航向，滚转和俯仰由控制器决定。共用同一架无人机、位置 PID、几何姿态环和九次速度过渡曲线。
 
 | 实验入口 | 默认几何参数 | 轨迹长度 | 3 m/s 巡航时间 |
 |---|---|---:|---:|
-| [圆形](../configs/04_experiments/circle.yaml) | 半径 5 m，水平一圈 | 31.416 m | 8.011 s |
-| [圆角正方形](../configs/04_experiments/square.yaml) | 边长 10 m，每个顶点沿两边各退 3 m | 36.771 m | 9.796 s |
-| [螺旋](../configs/04_experiments/helix_fixed.yaml) | 半径 1 m，5 圈，上升 5 m | 31.811 m | 8.143 s |
-| [三维八字](../configs/04_experiments/figure_eight.yaml) | 水平半幅 5 m 和 2.5 m，两环各升高 2 m | 31.958 m | 8.192 s |
+| [圆形](../configs/04_experiments/circle.yaml) | 半径 5 m，水平五圈 | 157.080 m | 49.899 s |
+| [圆角正方形](../configs/04_experiments/square.yaml) | 边长 10 m，每个顶点沿两边各退 3 m | 183.854 m | 58.824 s |
+| [螺旋](../configs/04_experiments/helix.yaml) | 半径 1 m，5 圈，上升 5 m | 31.811 m | 8.143 s |
+| [三维八字](../configs/04_experiments/figure_eight.yaml) | 水平半幅 5 m 和 2.5 m，两环各升高 2 m | 159.791 m | 50.803 s |
 
-原来的 [helix.yaml](../configs/04_experiments/helix.yaml) 沿水平切线转头。对照实验选用的 `helix_fixed.yaml` 继承原螺旋配置，只调整航向模式。单独的悬停、直线和原默认入口保持原样。
+## 圈数、方向和偏航
+
+- `turns` 控制带方向的圈数。圆形、圆角正方形、八字形取非零整数，负值沿同一条路径反向飞行。八字的两个环合计一圈。螺旋沿用原有规则，允许非整数，`climb_height_m` 是全部圈的总升高量。默认五圈共上升 5 m。
+- `yaw_mode: fixed` 配合 `yaw_offset_rad: 0.0` 保持初始航向。`tangent` 让机头跟随水平切线。两种模式均可加偏航偏移。起点航向与目标不同时，只在第一次加速期间平滑对齐。终点保持最终航向。
+- `path_rotation_rad` 在圆形、正方形和八字形中绕起点旋转几何路径，相对于初始航向逆时针为正。螺旋用世界系的 `initial_phase_rad` 设置起点相对圆心的方位。改变偏航不会旋转几何路径。
+- 圆角正方形和八字形在切向模式下使用保守偏航角速度上界做预检。上界可能高于实际峰值。报告中 `yaw_rate_upper_bound_by_phase_rad_s` 给出上界，此时全局精确峰值留空。
+- 要复现旧的单圈闭合路径配置，请显式设置 `turns: 1`。旧的螺旋切向航向可用 `yaw_mode: tangent` 恢复。[helix_fixed.yaml](../configs/04_experiments/helix_fixed.yaml) 保留为兼容入口。独立的悬停和直线测试不受影响。
 
 ## 运行与取数
 
-在仓库根目录预检。预检会显示弧长、阶段时长和目标速率。实际推力与倾角检查需要在后端初始化后执行。
+在仓库根目录预检。预检会显示圈数、航向模式、弧长、阶段时长和目标速率。实际推力与倾角检查需要在后端初始化后执行。
 
 ```bash
-for name in circle square helix_fixed figure_eight; do
+for name in circle square helix figure_eight; do
     python -m isaac_drone validate --config "configs/04_experiments/$name.yaml"
 done
 ```
@@ -32,6 +38,9 @@ python main.py --config configs/04_experiments/figure_eight.yaml --visualizer no
 ```yaml
 extends: figure_eight.yaml
 trajectory:
+  turns: 5
+  yaw_mode: fixed
+  yaw_offset_rad: 0.0
   cruise_speed_m_s: 3.0
   max_tangential_acceleration_m_s2: 3.0
 estimation:
@@ -59,15 +68,15 @@ $$
 
 ## CPU 合成刚体验证
 
-下表为种子 0 的单次结果，物理步长 5 ms，控制周期 10 ms，无风和物理失配。每一步取步末真实速度模长与 3 m/s 的差，计算巡航段速率 RMSE。估计器组通过带噪传感器和 ESKF 闭环控制。八次飞行均跑完自动时长并通过最终悬停检查。巡航参考速率最大绝对误差小于 $10^{-12}$ m/s。实际速度有跟踪误差，尚待 Isaac Lab 验证。
+下表为默认五圈、固定航向、种子 0 的单次结果，物理步长 5 ms，控制周期 10 ms，无风和物理失配。每一步取步末真实速度模长与 3 m/s 的差，计算巡航段速率 RMSE。估计器组通过带噪传感器和 ESKF 闭环控制。八次飞行均跑完自动时长并通过最终悬停检查。巡航参考速率最大绝对误差小于 $10^{-12}$ m/s。实际速度有跟踪误差，尚待 Isaac Lab 验证。
 
 | 轨迹 | 真值反馈速率 RMSE（m/s） | ESKF 反馈速率 RMSE（m/s） |
 |---|---:|---:|
-| 圆形 | 0.000070 | 0.04858 |
-| 圆角正方形 | 0.000338 | 0.05605 |
+| 圆形 | 0.000030 | 0.04179 |
+| 圆角正方形 | 0.000334 | 0.04159 |
 | 固定航向螺旋 | 0.001254 | 0.06985 |
-| 三维八字 | 0.001388 | 0.04848 |
+| 三维八字 | 0.001250 | 0.04169 |
 
-额外运行原切向螺旋时，ESKF 组曾连续悬停达标，但在仿真结束时偏航误差为 0.122 rad，超过 0.10 rad 上限，最终验收失败。控制器、滤波器和验收门槛均保持不变。
+历史对照中额外运行原切向螺旋时，ESKF 组曾连续悬停达标，但在仿真结束时偏航误差为 0.122 rad，超过 0.10 rad 上限，最终验收失败。控制器、滤波器和验收门槛均保持不变。
 
 用 `python -m pytest -q tests/test_experiment_paths.py` 复核几何、恒速、解析导数、接缝和起飞前检查。该测试用位置差分独立校验速度，差分不参与飞控。

@@ -1,9 +1,16 @@
-# 继承 02_modules/trajectories/helix.yaml 的两个实验变量，可在本文件覆盖。
+# 继承 02_modules/trajectories/helix.yaml 的圈数、航向、速度和切向加速度，可在本文件覆盖。
 extends:
   - ../03_tasks/helix.yaml
   - ../02_modules/uncertainty/switches.yaml
   - ../02_modules/controllers/cascaded.yaml
 
+# 单次实验可取消下列注释覆盖轨迹模块的默认值。
 # trajectory:
+#   turns: 5
+#   yaw_mode: fixed  # fixed 或 tangent
 #   cruise_speed_m_s: 3.0
 #   max_tangential_acceleration_m_s2: 3.0
+#   radius_m: 1.0
+#   climb_height_m: 5.0
+#   initial_phase_rad: -1.5707963267948966
+#   yaw_offset_rad: 0.0

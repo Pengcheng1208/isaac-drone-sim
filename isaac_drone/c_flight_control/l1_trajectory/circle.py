@@ -1,4 +1,4 @@
-"""One horizontal circle, initially moving forward and turning left."""
+"""Horizontal circles, initially moving forward and turning left."""
 
 import math
 from dataclasses import dataclass
@@ -6,12 +6,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from .base import TRAJECTORIES
-from .closed_path import ClosedPathTrajectory
-from .takeoff import FlightParams
+from .closed_path import ClosedPathParams, ClosedPathTrajectory
 
 
 @dataclass(frozen=True)
-class CircleParams(FlightParams):
+class CircleParams(ClosedPathParams):
     radius_m: float
 
     def __post_init__(self):
@@ -20,7 +19,7 @@ class CircleParams(FlightParams):
         super().__post_init__()
 
     @property
-    def length_m(self):
+    def lap_length_m(self):
         return math.tau * self.radius_m
 
 
@@ -36,5 +35,5 @@ class CircleTrajectory(ClosedPathTrajectory):
 
 @TRAJECTORIES.register("circle", params=CircleParams)
 def build_circle(params: CircleParams) -> CircleTrajectory:
-    """Common launch, one level circle and endpoint hover."""
+    """Common launch, continuous level circles and endpoint hover."""
     return CircleTrajectory(params)

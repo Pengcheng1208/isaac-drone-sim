@@ -502,6 +502,8 @@ def run_card(run_dir) -> str:
     )
     lines = [f"# {run.name}", "", "| | |", "|---|---|", *(f"| {key} | {_cell(value)} |" for key, value in facts)]
     path = config.get("trajectory") or {}
+    if "turns" in path and "yaw_mode" in path:
+        lines += [f"| Turns | {_cell(path['turns'])} |", f"| Yaw mode | {_cell(path['yaw_mode'])} |"]
     if "cruise_speed_m_s" in path and "max_tangential_acceleration_m_s2" in path:
         lines += [
             f"| Reference cruise speed | {_cell(path['cruise_speed_m_s'])} m/s |",

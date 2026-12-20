@@ -149,6 +149,12 @@ The parameters are `position_w_m` (`null` means the actual center of mass after 
 
 `line` travels `distance_m` along the initial horizontal heading. The [fixed-heading experiments](trajectory_comparison.md) use `circle` (radius_m), `square` (side_m and corner_setback_m), `figure_eight` (x_amplitude_m, y_amplitude_m and height_m) and `helix` (yaw_mode fixed). All moving paths inherit `takeoff.yaml` and `completion.yaml`. The launch uses its own `takeoff_acceleration_m_s2`. A fixed `start_hover_s` separates the vertical climb from the path. At release, the state must have met the four `entry_*_tolerance_*` bounds for `entry_dwell_s`. The run aborts on an unsettled start. No state is overwritten. See [phase recording](telemetry.md).
 
+### Turns and heading
+
+The four comparison profiles default to `turns: 5`, `yaw_mode: fixed` and `yaw_offset_rad: 0.0`. The entire flight path has one acceleration and one braking ramp. Circle, square and figure eight use signed whole laps. One eight includes both lobes. Negative turns traverse the same curve backwards. Set `path_rotation_rad` to rotate a closed path around its departure point relative to its initial heading. Helix uses `initial_phase_rad` and allows signed fractional turns. The total climb is shared across all turns.
+
+With `yaw_mode: tangent`, the heading follows the horizontal tangent. Both modes apply the yaw offset and blend the initial yaw difference during the first acceleration. The old tangent helix regression explicitly selects tangent mode. For comparisons of archived one-lap runs set `turns: 1` in the closed-path profile.
+
 ### `helix`
 
 Set `trajectory.cruise_speed_m_s` along the 3D path and `trajectory.max_tangential_acceleration_m_s2` for the peak rate of speed change. Both must be positive and present after inheritance. The default is 3.0 for each. The ninth-degree ramp is symmetric. A short path raises an error if the requested cruise speed cannot be reached. See [spiral_math.md](spiral_math.md).

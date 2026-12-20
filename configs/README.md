@@ -11,7 +11,20 @@
 
 ## 固定航向的四轨迹对照
 
-单次入口分别为 [circle.yaml](04_experiments/circle.yaml)、[square.yaml](04_experiments/square.yaml)、[helix_fixed.yaml](04_experiments/helix_fixed.yaml)、[figure_eight.yaml](04_experiments/figure_eight.yaml)。旧螺旋入口沿切线转头。参见[数学定义、运行命令与参考速率校验](../docs/trajectory_comparison.md)。
+单次入口分别为 [circle.yaml](04_experiments/circle.yaml)、[square.yaml](04_experiments/square.yaml)、[helix.yaml](04_experiments/helix.yaml)、[figure_eight.yaml](04_experiments/figure_eight.yaml)。默认连续飞五圈，保持初始航向。每个入口都附有可取消注释的实验模板。参见[数学定义、运行命令与参考速率校验](../docs/trajectory_comparison.md)。
+
+### 在哪里改参数
+
+改 [02_modules/trajectories](02_modules/trajectories/) 下的同名文件会改变所有继承该轨迹的实验。只想修改本次条件时，在 `04_experiments` 下对应 YAML 中保留 `extends` 并覆盖所需的 `trajectory` 字段。
+
+| 轨迹模块 | 几何字段 |
+|---|---|
+| [圆形](02_modules/trajectories/circle.yaml) | `radius_m`、`path_rotation_rad` |
+| [圆角正方形](02_modules/trajectories/square.yaml) | `side_m`、`corner_setback_m`、`path_rotation_rad` |
+| [三维八字](02_modules/trajectories/figure_eight.yaml) | `x_amplitude_m`、`y_amplitude_m`、`height_m`、`path_rotation_rad` |
+| [螺旋](02_modules/trajectories/helix.yaml) | `radius_m`、`climb_height_m`、`initial_phase_rad` |
+
+四种共用 `turns`、`yaw_mode`、`yaw_offset_rad`、`cruise_speed_m_s` 和 `max_tangential_acceleration_m_s2`。角度单位为弧度。起飞高度、起点悬停和放行条件集中在 [takeoff.yaml](02_modules/trajectories/takeoff.yaml)。
 
 ## 运动任务共用的起点和终点
 

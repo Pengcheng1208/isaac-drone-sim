@@ -67,6 +67,21 @@ def _positive(value, name: str) -> float:
 PEAK_SLOPE = 315.0 / 128.0
 
 
+def yaw_peak(steady: float, alignment: float, ramp_s: float) -> float:
+    """Peak |w S(u) + b S'(u)| during alignment or subsequent cruise/braking.
+
+    S'' / S' = 4(1-2u)/(u(1-u)). The sole interior extremum solves
+    w u(1-u) + 4 b (1-2u) = 0. Use the stable root nearest either end.
+    """
+    b = alignment / ramp_s
+    if b == 0:
+        return abs(steady)
+    fraction = 8 * abs(b) / (abs(steady) + 8 * abs(b) + math.hypot(steady, 8 * b))
+    u = 1 - fraction if steady * b > 0 else fraction
+    value, derivative = _progress_derivatives(u, 1.0)[:2]
+    return max(abs(steady), abs(steady * value + b * derivative))
+
+
 class HoverTimeLaw:
     """Finite stationary reference before entering a path. No distance or progress."""
 
