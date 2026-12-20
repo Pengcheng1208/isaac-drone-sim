@@ -12,8 +12,8 @@ python batch.py --config configs/04_experiments/batch.yaml --dry-run
 base: default.yaml
 variables:
   controller.position_kp:
-    - [4.0, 4.0, 2.5]
-    - [3.0, 3.0, 2.5]
+    - [5.0, 5.0, 8.0]
+    - [4.0, 4.0, 8.0]
 ```
 
 在 Isaac Lab 环境中执行。默认串行，每组启动独立的无界面 Isaac Sim 进程，不自动出图。按需传入 `--figures`。如果需要并行，可显式指定 `--workers 2` 等值，请考虑同一设备上多个进程的显存占用。
@@ -27,7 +27,7 @@ python batch.py --config configs/04_experiments/batch.yaml --output runs/hold-te
 
 ```bash
 python -m isaac_drone sweep --config configs/04_experiments/helix_wind.yaml \
-  --grid 'controller.position_kp=[[20,20,16],[18,18,16]]' \
+  --grid 'controller.position_kp=[[5,5,8],[4,4,8]]' \
   --grid 'seeds.environment=[0,1,2]' --dry-run
 ```
 

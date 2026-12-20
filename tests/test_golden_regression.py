@@ -3,7 +3,7 @@
 tests/data/golden_synthetic.npz holds the synthetic CPU plant flying the
 speed-controlled helix through its automatic simulation duration and
 the hold config (airborne start at 200 rps) for 5 s. Regenerated with
-scripts/make_golden.py for a common takeoff and measured start hover. Wind, rotor
+scripts/make_golden.py for trajectory-only analytic feedforward and the shared PID. Wind, rotor
 gyroscopic torque and model mismatch are disabled. Rows are subsampled every
 ``<name>_stride`` physics steps (row k = state after step stride*(k+1)).
 Refactors must reproduce

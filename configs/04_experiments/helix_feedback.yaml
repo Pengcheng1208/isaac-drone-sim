@@ -1,7 +1,2 @@
-# 为带噪闭环选用较低的位置增益，姿态前馈使用轨迹解析导数。
-# 本文件是真值对照组。与 helix_eskf.yaml 共用全部控制参数和悬停验收条件。
+# ESKF 的真值对照入口。共用默认 PID、解析前馈和起点悬停检查。
 extends: helix.yaml
-controller:
-  position_kp: [5.0, 5.0, 8.0]
-  velocity_kd: [2.5, 2.5, 4.0]
-  position_ki: [0.5, 0.5, 0.5]

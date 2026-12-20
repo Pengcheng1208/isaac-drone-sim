@@ -129,11 +129,13 @@ This controller consists of a position-loop PID and an SO(3) attitude PD, and in
 |---|---|
 | `position_kp` [s⁻²] | P: position error → acceleration |
 | `velocity_kd` [s⁻¹] | D: velocity error → acceleration |
-| `position_ki` [s⁻³] | I: integral of position error → acceleration; on by default (base config `[1.5, 1.5, 0.5]`, `helix.yaml` `[2, 2, 0.5]`); set an axis to 0 to turn off the integral on that axis |
+| `position_ki` [s⁻³] | I: integral of position error → acceleration; on by default (`[0.5, 0.5, 0.5]`); set an axis to 0 to turn off the integral on that axis |
 | `integral_limit_m_s` [m·s] | Per-axis upper limit of the position error integral; the integral stops growing when allocation saturates or the thrust direction is limited |
 | `attitude_kp` [N·m/rad], `angular_rate_kd` [N·m·s/rad] | Direct torque gains of the attitude-loop PD (the attitude loop has no integral term) |
 
-The position-loop PID in `helix.yaml` (kp `[20, 20, 16]`, kd `[9, 9, 7]`, ki `[2, 2, 0.5]`) was tuned in Isaac on 2026-10-20, using the tracking error at the same time instants of the undisturbed helix. The error decreases monotonically with D, but the larger D is, the more easily the numerical differentiation of the feedback force under the OU force disturbance saturates the motors (at σ=2 N, 1.1% for kd 9 and 14% for kd 20), so kd 9 was chosen. kp has almost no effect on the undisturbed error. The smaller ki is, the better, so the smallest tested value was chosen. For the ideal double-integrator closed loop `s³ + kd s² + kp s + ki`, the stability limit is `ki < kp·kd`.
+The shared position PID in [geometric.yaml](../configs/01_base/controllers/geometric.yaml) uses XYZ gains **Kp [5, 5, 8], Kd [6, 6, 4], Ki [0.5, 0.5, 0.5]**. Hold, line and helix use the same values with truth and ESKF. The D term multiplies velocity error directly. The CAPE grid supplies a complete controller per row, so a regression test checks its PID row against the base profile. These gains were selected on the synthetic CPU backend. See [the validation conditions](experiments.md#pid-baseline).
+
+The previous helix gains (Kp [20, 20, 16], Kd [9, 9, 7], Ki [2, 2, 0.5]) and the previous ESKF pair (Kp [5, 5, 8], Kd [2.5, 2.5, 4], Ki [0.5, 0.5, 0.5]) were used with a different angular feedforward law. To reproduce those runs use the previous revision and the original config snapshots. Old controller YAML containing the removed derivative smoothing parameter must omit it when migrating.
 
 ## 5. Trajectory
 

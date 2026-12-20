@@ -29,7 +29,10 @@ def test_helix_config_extends_base_and_only_states_differences():
     helix["effects"]["wind"]["start_time_s"] = base["effects"]["wind"]["start_time_s"]
     assert helix["effects"] == base["effects"]
     assert helix["controller"]["attitude_kp"] == base["controller"]["attitude_kp"]
-    assert helix["controller"]["position_kp"] == [20.0, 20.0, 16.0]
+    assert helix["controller"] == base["controller"]
+    assert base["controller"]["position_kp"] == [5.0, 5.0, 8.0]
+    assert base["controller"]["velocity_kd"] == [6.0, 6.0, 4.0]
+    assert base["controller"]["position_ki"] == [0.5, 0.5, 0.5]
     for config in (base, helix):  # P, I and D all on; model mismatch off
         assert config["controller"]["kind"] == "geometric"
         assert all(min(config["controller"][key]) > 0 for key in ("position_kp", "position_ki", "velocity_kd"))

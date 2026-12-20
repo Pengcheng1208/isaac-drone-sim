@@ -9,6 +9,21 @@ python -m isaac_drone validate --config configs/04_experiments/helix.yaml
 python main.py --config configs/04_experiments/helix.yaml --visualizer none
 ```
 
+## PID baseline
+
+[默认增益](../configs/01_base/controllers/geometric.yaml)按世界系 X、Y、Z 轴依次为 $K_p=[5,5,8]$、$K_d=[6,6,4]$、$K_i=[0.5,0.5,0.5]$。悬停、直线、螺旋和 ESKF 组沿用这套参数。D 项直接使用速度误差。姿态环按[解析前馈](spiral_math.md)计算期望角速度和角加速度。原来使用推力差分的配置见 [2a55f21](https://github.com/Pengcheng1208/isaac-drone-sim/tree/2a55f215d1ee342a79c583a9544bcc66062a0fc3/configs)。
+
+在 CPU 合成刚体上移除反馈差分后，旧高增益螺旋组失稳。旧 ESKF 配置在种子 0–5 中有 3 次未通过起点检查。比较多组水平增益后，保留 ESKF 对照组的 P、I 和垂直 D，将水平 D 从 2.5 调到 6。筛选要求按时通过原起点检查、完成轨迹并连续悬停 2 s。姿态增益、估计器及验收条件保持不变。
+
+| 3 m/s 匀速巡航 | 真值反馈位置 RMSE | ESKF 各次位置 RMSE 的均值 | ESKF 各次范围 |
+|---|---:|---:|---:|
+| 32 m 直线 | 2.32 cm | 6.28 cm | 3.98–10.10 cm |
+| 半径 1 m、5 圈、爬升 5 m 的螺旋 | 2.37 cm | 8.21 cm | 5.69–10.94 cm |
+
+使用 `tests/support/synthetic.py` 的合成刚体，物理步长 5 ms，控制周期 10 ms，最大切向加速度 3 m/s²，关闭风和物理失配。真值组各用种子 0。ESKF 组各用 `simulation.seed` 0–11，其中 0–5 用于筛选，6–11 用于追加验证。26 次飞行全部完成，起转结束至首次完成悬停均未触发分配限幅。起点检查中最大位置误差约 9.93 cm，接近 10 cm 门槛。结果仅覆盖这些仿真条件，仍需 Isaac Lab 验证。
+
+按 `trajectory_phase == "cruise"` 筛选每个物理步，对 `basic.position_error_norm_m` 求均方根。该字段比较当前保持的参考位置与步末质心真值，包含采样时差。ESKF 组可运行 `helix_eskf.yaml`，直线组使用 `line.yaml` 同时设置 `estimation.mode=closed_loop` 和 `estimation.kind=eskf`。
+
 ## 统一起飞与轨迹交接
 
 [共用起飞代码](../isaac_drone/c_flight_control/l1_trajectory/takeoff.py)从复位时的真实质心和航向建立参考。地面起转 2 s，垂直上升 1 m，减速到零，保持水平和初始航向悬停 2 s。垂直加速度峰值为 3 m/s²。以上为仿真初值，可在 [ground_launch.yaml](../configs/02_modules/trajectories/ground_launch.yaml) 和 [takeoff.yaml](../configs/02_modules/trajectories/takeoff.yaml) 调整。

@@ -18,11 +18,11 @@
 | [line.yaml](02_modules/trajectories/line.yaml) / [helix.yaml](02_modules/trajectories/helix.yaml) | 从起点悬停状态出发，按各自的几何路径加速、巡航和减速 |
 | [completion.yaml](02_modules/trajectories/completion.yaml) | 终点悬停成功条件和超时判据 |
 
-使用 [line.yaml](04_experiments/line.yaml) 或 [helix.yaml](04_experiments/helix.yaml) 运行。两者共用原螺旋控制增益。修改运动段速度或切向加速度不会改变起飞时序。
+使用 [line.yaml](04_experiments/line.yaml) 或 [helix.yaml](04_experiments/helix.yaml) 运行。悬停、直线、螺旋以及真值和 ESKF 对照组共用[默认位置 PID](01_base/controllers/geometric.yaml)。修改运动段速度或切向加速度不会改变起飞时序。
 
 ## 同一条螺旋轨迹，为什么有多份 helix.yaml？
 
-- [轨迹模块](02_modules/trajectories/helix.yaml)定义半径 1 m、5 圈、爬升 5 m 的参考轨迹，继承起飞和完成条件。[控制模块](02_modules/controllers/helix.yaml)提供这条轨迹的专用增益与限制。
+- [轨迹模块](02_modules/trajectories/helix.yaml)定义半径 1 m、5 圈、爬升 5 m 的参考轨迹，继承起飞和完成条件。[控制模块](02_modules/controllers/helix.yaml)只覆盖运动任务的倾角和偏航角速度限制。
 - [螺旋任务](03_tasks/helix.yaml)配置地面起转、起飞、螺旋和终点悬停。直接运行任务层会使用任务的传感器误差。单桨随机偏差需通过实验开关启用。
 - [螺旋实验](04_experiments/helix.yaml)继承螺旋任务，选择位置 PID 和几何姿态控制，默认关闭物理扰动，记录带噪声的测量数据，飞控使用仿真真值。
 

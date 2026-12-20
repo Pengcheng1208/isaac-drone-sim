@@ -39,6 +39,9 @@ def test_experiment_matrix():
     assert [s["algorithm"] for s in DIRECT] == methods
     for name in ("attitude", "attitude_kp", "angular_rate_kd"):
         assert all(s[name] == OUTER[0][name] for s in OUTER)
+    baseline = load_yaml_tree(EXPERIMENT_CONFIG)["controller"]
+    for key in ("position_kp", "velocity_kd", "position_ki"):
+        assert OUTER[0][key] == baseline[key]
     for section in OUTER:
         with pytest.raises(ConfigurationError, match="unknown"):
             loop_for(dict(section, derivative_tau_s=0.06))
