@@ -194,14 +194,13 @@ $$
 
 Here $K_p,K_v,K_i$ act per axis, and the integral state $\eta$ has an explicit upper limit and anti-windup feedback. The mass is taken from the model actually loaded, and it includes the rotor masses and the actual position of the center of mass.
 
-The controller first applies the configured acceleration and tilt constraints. If nothing is limited and the reference provides jerk/snap, the derivatives of the desired force are split as
+All five cascaded controllers keep the complete, constrained force command for the desired attitude. For angular feedforward the instantaneous feedback correction is held fixed. The resulting local approximation uses nominal mass and the analytic trajectory jerk and snap:
 
 $$
-\dot F_d=m j_d+\frac{dF_{\mathrm{feedback}}}{dt},\qquad
-\ddot F_d=m s_d+\frac{d^2F_{\mathrm{feedback}}}{dt^2},
+\dot F_d \approx m j_d,\qquad \ddot F_d \approx m s_d.
 $$
 
-where $F_{\mathrm{feedback}}=F_d-ma_d$. The reference part is computed analytically and the feedback part is differenced from the state history, so the derivative of the error feedback is included as well. When a constraint limits the command, the numerical derivative of the actual limited total desired force is used instead. On the first computation there is no feedback history yet and this part of the derivative is unknown, so it is initialized to zero; this does not mean that the derivative of the feedback term on a real drone is necessarily zero.
+This omits derivatives of feedback and can differ from the exact derivatives of a rapidly changing corrected attitude. If the acceleration or tilt limit changes the command, the unconstrained reference derivatives do not apply. The two force-derivative inputs are then zero for this tick. They are also zero for a custom reference without jerk/snap. Yaw feedforward keeps its own rate and acceleration limits. The first eligible tick immediately uses analytic derivatives, with no history or smoothing.
 
 The desired attitude $R_d$ is built from the direction of the desired force and the yaw:
 
@@ -282,7 +281,7 @@ The outputs keep exact analytic results and sample statistics apart: `exact_*yaw
 
 The attitude error, the angular-velocity frame transformation and the geometric control structure with the full inertia follow Lee, Leok and McClamroch, [Geometric Tracking Control of a Quadrotor UAV on SE(3), CDC 2010](https://mathweb.ucsd.edu/~mleok/pdf/LeLeMc2010_quadrotor.pdf), and were checked against the local Isaac Lab Lee controller source. In the paper the third body axis points opposite to the thrust; this project takes body +Z as the positive thrust direction, so the translation and thrust formulas here are written in this project's convention, and the symbols in the paper need a coordinate conversion before they can be used.
 
-The stability result of this continuous rigid-body control theory cannot be applied directly to this project. The local implementation has a discrete control period, finite motor thrust, tilt and command limiting, numerical feedback derivatives, contact and optional disturbances, and stability under these conditions needs to be verified separately. The endpoint smoothness of the ninth-degree trajectory, the nominal feedforward feasibility screening, the continuous control theory and the actual discrete simulation results are conclusions at different levels.
+The stability result of this continuous rigid-body control theory cannot be applied directly to this project. The local implementation has a discrete control period, finite motor thrust, tilt and command limiting, approximate angular feedforward, contact and optional disturbances, and stability under these conditions needs to be verified separately. The endpoint smoothness of the ninth-degree trajectory, the nominal feedforward feasibility screening, the continuous control theory and the actual discrete simulation results are conclusions at different levels.
 
 ## 12. Allocating the body control target to the four rotors
 

@@ -138,7 +138,6 @@ def test_missing_invalid_duplicate_and_outlier_handling():
         "estimation.params.unknown=1",
         "estimation.params.gps_position_std_m=[1,2]",
         "sensors.gps.decay_factor=1",
-        "controller.derivative_tau_s=-1",
     ],
 )
 def test_reject_invalid_config(override):

@@ -235,12 +235,15 @@ def test_internal_limits_do_not_wind_up_integrator():
     np.testing.assert_array_equal(ctl.integral_error_m_s, np.zeros(3))
 
 
-def test_force_derivatives_support_nonuniform_steps():
+def test_analytic_force_derivatives_support_nonuniform_steps():
     ctl = controller(position_kp=[0, 0, 0], velocity_kd=[0, 0, 0])
-    # A quadratic force trajectory has an exact three-point derivative.
+    # The trajectory provides the exact derivatives even with irregular control intervals.
     for time, dt in [(0.0, 0.1), (0.1, 0.1), (0.25, 0.15)]:
         acceleration = np.array([0.2 * time * time, 0.1 * time, 0.0])
-        ctl.compute(state(time), TrajectorySetpoint(state().position_w, acceleration_w=acceleration), dt)
+        sp = TrajectorySetpoint(
+            state().position_w, acceleration_w=acceleration, jerk_w=[0.4 * time, 0.1, 0.0], snap_w=[0.4, 0, 0]
+        )
+        ctl.compute(state(time), sp, dt)
     force = mass().mass_kg * np.array([0.2 * 0.25**2, 0.1 * 0.25, 9.81])
     derivative = mass().mass_kg * np.array([0.4 * 0.25, 0.1, 0.0])
     second = mass().mass_kg * np.array([0.4, 0, 0])
@@ -421,18 +424,52 @@ def test_analytic_jerk_snap_produce_correct_first_frame_attitude_derivatives():
     expected_alpha = vee(center.T @ second - hat(expected_omega) @ hat(expected_omega))
     np.testing.assert_allclose(ctl.desired_angular_velocity_d, expected_omega, atol=2e-9)
     np.testing.assert_allclose(ctl.desired_angular_acceleration_d, expected_alpha, atol=3e-8)
-    assert ctl.force_derivative_source == "analytic_reference_and_numerical_feedback"
+    assert ctl.force_derivative_source == "analytic_reference"
 
 
 def test_limited_force_does_not_use_unprojected_reference_derivatives():
     ctl = controller(max_acceleration_m_s2=0.1)
     sp = TrajectorySetpoint(state().position_w, acceleration_w=[10, 0, 0], jerk_w=[100, 0, 0], snap_w=[200, 0, 0])
     ctl.compute(state(), sp, 0.01)
-    assert ctl.force_derivative_source == "numerical_total_force"
+    assert ctl.force_derivative_source == "disabled_limited"
     np.testing.assert_array_equal(ctl.desired_angular_velocity_d, np.zeros(3))
     sp = replace(sp, acceleration_w=np.zeros(3))
     ctl.compute(state(0.01), sp, 0.01)
-    assert ctl.force_derivative_source == "numerical_total_force"
+    assert ctl.force_derivative_source == "analytic_reference"
+    assert np.linalg.norm(ctl.desired_angular_velocity_d) > 0
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_feedback_steps_change_attitude_without_adding_rate_or_acceleration(available):
+    ctl = controller()
+    zero = np.zeros(3) if available else None
+    sp = TrajectorySetpoint(state().position_w, jerk_w=zero, snap_w=zero)
+    for i, offset in enumerate([0.0, 0.1, -0.05, 0.0]):
+        ctl.compute(state(i * 0.01, position_w=sp.position_w + [offset, 0, 0]), sp, 0.01)
+        assert ctl.desired_rotation_w[0, 2] == pytest.approx(-4 * offset / np.hypot(9.81, 4 * offset))
+        np.testing.assert_allclose(ctl.desired_angular_velocity_d, 0, atol=1e-14)
+        np.testing.assert_allclose(ctl.desired_angular_acceleration_d, 0, atol=1e-14)
+        assert ctl.force_derivative_source == ("analytic_reference" if available else "unavailable")
+
+
+def test_current_force_and_analytic_feedforward_do_not_depend_on_past_feedback():
+    ctl = controller()
+    sp = TrajectorySetpoint(
+        state().position_w,
+        jerk_w=[0.3, 0.1, 0.4],
+        snap_w=[0.6, -0.1, 0.2],
+        yaw_rad=0.1,
+        yaw_rate_rad_s=0.2,
+        yaw_acceleration_rad_s2=0.03,
+    )
+    ctl.compute(state(linear_velocity_w=[-1.0, 1.0, 0.0]), sp, 0.01)
+    ctl.compute(state(0.01, linear_velocity_w=[0.9, 0.5, 0.0]), sp, 0.01)
+    ctl.compute(state(0.02, linear_velocity_w=[0.1, 0.0, 0.0]), sp, 0.01)
+    m = mass().mass_kg
+    expected = desired_attitude_kinematics(m * np.array([-0.35, 0, 9.81]), m * sp.jerk_w, m * sp.snap_w, 0.1, 0.2, 0.03)
+    np.testing.assert_allclose(ctl.desired_rotation_w, expected[0], atol=1e-14)
+    np.testing.assert_allclose(ctl.desired_angular_velocity_d, expected[1], atol=1e-14)
+    np.testing.assert_allclose(ctl.desired_angular_acceleration_d, expected[2], atol=1e-14)
 
 
 def test_trajectory_high_derivatives_are_paired_and_finite():

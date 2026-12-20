@@ -115,7 +115,7 @@ python -m isaac_drone run --visualizer none --livestream 0 --config configs/03_t
 python -m isaac_drone run --visualizer none --livestream 0 --set sensors.enabled=false
 ```
 
-For an airborne start, the `closed_loop` trajectory is anchored to the estimator output at t=0. The ESKF starts from the specified launch pose, nominal CoM and configured velocities, with zero initial bias estimates. See [equations and timing](eskf.md). Cascaded controllers accept an optional nonnegative `controller.derivative_tau_s` in seconds. Zero keeps the original finite differences. Positive values apply two first-order low-pass stages to numerical force derivatives only.
+For an airborne start, the `closed_loop` trajectory is anchored to the estimator output at t=0. The ESKF starts from the specified launch pose, nominal CoM and configured velocities, with zero initial bias estimates. See [equations and timing](eskf.md). The cascaded attitude reference uses analytic jerk and snap only. See [the angular feedforward equations](spiral_math.md).
 
 ## 4. Controller
 

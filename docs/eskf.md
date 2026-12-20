@@ -11,7 +11,7 @@ python -m isaac_drone run --config configs/04_experiments/helix_feedback.yaml --
 python -m isaac_drone run --config configs/04_experiments/helix_eskf.yaml --visualizer none --livestream 0
 ```
 
-[真值组](../configs/04_experiments/helix_feedback.yaml)与 [ESKF 组](../configs/04_experiments/helix_eskf.yaml)共用物理模型、轨迹、随机种子和全部控制参数。原 `helix.yaml` 的高增益与二阶差分会放大带噪反馈，两份新配置都降低了位置 PID 增益。分环控制器可用 `derivative_tau_s` 平滑推力数值导数。两级一阶低通各用权重 $\Delta t/(\tau+\Delta t)$，示例取 $\tau=0.06$ s，直接计算的参考 jerk 和 snap 保持原值。默认值 0 保留旧行为。两组采用原来的起点和终点悬停判据。
+[真值组](../configs/04_experiments/helix_feedback.yaml)与 [ESKF 组](../configs/04_experiments/helix_eskf.yaml)共用物理模型、轨迹、随机种子和全部控制参数。五种分环控制器都用纠偏后的推力方向确定姿态。角速度和角加速度前馈使用轨迹解析 jerk、snap 和航向导数，忽略反馈修正量的时间导数。加速度或倾角限幅生效时，当前步暂停推力导数前馈，偏航前馈仍按自身限制计算。两组采用原来的起点和终点悬停判据。
 
 其他实验可在 `extends` 列表末尾加入 [../02_modules/estimation/eskf.yaml](../configs/02_modules/estimation/eskf.yaml)。也可同时设置 `estimation.mode=closed_loop` 和 `estimation.kind=eskf`，省略参数时使用内置默认值。五种分环控制和三种整机 NMPC 共用同一 VehicleState。滤波器切换不会自动调整控制器增益。
 

@@ -14,11 +14,8 @@ from .nmpc import Adaptive, FullStateNMPC, PositionNMPC, Prediction, Robust
 class InnerGains:
     attitude_kp: Vec3
     angular_rate_kd: Vec3
-    derivative_tau_s: float = 0.0
 
     def __post_init__(self):
-        if self.derivative_tau_s < 0:
-            raise ValueError("derivative_tau_s must be nonnegative")
         if min(*self.attitude_kp, *self.angular_rate_kd) < 0:
             raise ValueError("attitude gains must be nonnegative")
 
@@ -61,7 +58,6 @@ def build_cascade(params, *, vehicle, limits):
         body.inertia_com_b,
         params.attitude_kp,
         params.angular_rate_kd,
-        params.derivative_tau_s,
     )
 
 

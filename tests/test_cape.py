@@ -39,6 +39,9 @@ def test_experiment_matrix():
     assert [s["algorithm"] for s in DIRECT] == methods
     for name in ("attitude", "attitude_kp", "angular_rate_kd"):
         assert all(s[name] == OUTER[0][name] for s in OUTER)
+    for section in OUTER:
+        with pytest.raises(ConfigurationError, match="unknown"):
+            loop_for(dict(section, derivative_tau_s=0.06))
     for name in ("pid", "rise", "rise_geometric", "nominal_nmpc_geometric"):
         with pytest.raises(ConfigurationError):
             normalize_controller({"architecture": "full_state", "algorithm": name})
@@ -72,6 +75,7 @@ def test_cpu_offset_recovery_and_dispatch(section, monkeypatch):
                 np.testing.assert_allclose(rec["allocated_thrust_n"], detail["full_state"]["rotor_thrust_n"])
             else:
                 assert "attitude_control" in detail
+                assert detail["force_derivative_source"] == "analytic_reference"
             if "nmpc" in detail["kind"]:
                 assert detail["full_state" if direct else "position_control"]["preview"]
         loop.backend.step()
