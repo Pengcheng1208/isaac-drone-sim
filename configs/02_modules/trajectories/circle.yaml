@@ -1,0 +1,7 @@
+# 从共用悬停点出发，保持初始航向，完成一圈后回到起点。
+extends: [takeoff.yaml, completion.yaml]
+trajectory:
+  kind: circle
+  cruise_speed_m_s: 3.0
+  max_tangential_acceleration_m_s2: 3.0
+  radius_m: 5.0              # 水平半径，单位 m

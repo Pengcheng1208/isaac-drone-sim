@@ -71,6 +71,7 @@ class Segment:
     revolutions: float = 0.0
     yaw_rate_peak_rad_s: float | None = None
     is_path: bool = False
+    screening_progress: tuple[float, ...] = ()  # Additional arc fractions for narrow features.
 
 
 class SegmentedTrajectory:

@@ -182,6 +182,7 @@ def _validate_report(config, asset_path) -> dict:
     if isinstance(params, FlightParams):
         takeoff, path = params.time_laws()
         timing = {
+            "path_length_m": params.length_m,
             "cruise_speed_m_s": params.cruise_speed_m_s,
             "max_tangential_acceleration_m_s2": params.max_tangential_acceleration_m_s2,
             "takeoff_s": takeoff.duration_s,

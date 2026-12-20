@@ -57,6 +57,21 @@ def _sample_count(segment, law, name: str, start: float, end: float) -> int:
     return max(33, 2 * math.ceil(8 * segment.revolutions * fraction) + 1)
 
 
+def _feature_time(law, progress: float) -> float:
+    """Invert monotone progress for geometry-specific samples, once at preflight."""
+    cruise_time = progress / law.cruise_rate + 0.5 * law.accelerate_s
+    if law.accelerate_s <= cruise_time <= law.accelerate_s + law.cruise_s:
+        return cruise_time
+    lo, hi = 0.0, law.duration_s
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if law.derivatives(mid)[0] < progress:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
 def validate_trajectory_feasibility(
     trajectory: SegmentedTrajectory,
     limits: FlightLimits,
@@ -151,7 +166,13 @@ def validate_trajectory_feasibility(
         np.linspace(start, end, _sample_count(segments[phase], laws[phase], name, start, end))
         for phase, name, start, end in trajectory.law_segments()
     ]
-    times = np.unique(np.concatenate([[origin], *pieces]))
+    # A uniform time grid alone may skip a complete corner of a long square.
+    features = [
+        start + _feature_time(laws[phase], progress)
+        for start, phase in boundaries[:-1]
+        for progress in segments[phase].screening_progress
+    ]
+    times = np.unique(np.concatenate([[origin], *pieces, features]))
     sampled_thrusts, acceleration_norms, tilts, angular_speeds, torque_norms, residuals = [], [], [], [], [], []
     for time in times:
         reference = trajectory.sample(float(time))

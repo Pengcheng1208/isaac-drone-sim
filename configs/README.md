@@ -9,16 +9,20 @@
 | [03_tasks](03_tasks/) | 组合模块，设置起始状态、起飞流程、任务时长和专用增益 | 定义一套可复用的飞行任务 |
 | [04_experiments](04_experiments/) | 选择任务、覆盖本次实验条件，也可指定批量变量 | 做一次实验或一组对照实验 |
 
+## 固定航向的四轨迹对照
+
+单次入口分别为 [circle.yaml](04_experiments/circle.yaml)、[square.yaml](04_experiments/square.yaml)、[helix_fixed.yaml](04_experiments/helix_fixed.yaml)、[figure_eight.yaml](04_experiments/figure_eight.yaml)。旧螺旋入口沿切线转头。参见[数学定义、运行命令与参考速率校验](../docs/trajectory_comparison.md)。
+
 ## 运动任务共用的起点和终点
 
 | 模块 | 用途 |
 |---|---|
 | [ground_launch.yaml](02_modules/trajectories/ground_launch.yaml) | 地面放置、起转、风场起始时间和自动仿真时长 |
 | [takeoff.yaml](02_modules/trajectories/takeoff.yaml) | 垂直起飞高度、独立起飞加速度、起点悬停时长和放行条件 |
-| [line.yaml](02_modules/trajectories/line.yaml) / [helix.yaml](02_modules/trajectories/helix.yaml) | 从起点悬停状态出发，按各自的几何路径加速、巡航和减速 |
+| [各轨迹的几何与速度参数](02_modules/trajectories/) | 从起点悬停状态出发，按各自的几何路径加速、巡航和减速 |
 | [completion.yaml](02_modules/trajectories/completion.yaml) | 终点悬停成功条件和超时判据 |
 
-使用 [line.yaml](04_experiments/line.yaml) 或 [helix.yaml](04_experiments/helix.yaml) 运行。悬停、直线、螺旋以及真值和 ESKF 对照组共用[默认位置 PID](01_base/controllers/geometric.yaml)。修改运动段速度或切向加速度不会改变起飞时序。
+各轨迹的 PID 实验以及真值和 ESKF 对照组共用[默认位置 PID](01_base/controllers/geometric.yaml)。修改运动段速度或切向加速度不会改变起飞时序。
 
 ## 同一条螺旋轨迹，为什么有多份 helix.yaml？
 

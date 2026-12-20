@@ -133,7 +133,7 @@ This controller consists of a position-loop PID and an SO(3) attitude PD, and in
 | `integral_limit_m_s` [m·s] | Per-axis upper limit of the position error integral; the integral stops growing when allocation saturates or the thrust direction is limited |
 | `attitude_kp` [N·m/rad], `angular_rate_kd` [N·m·s/rad] | Direct torque gains of the attitude-loop PD (the attitude loop has no integral term) |
 
-The shared position PID in [geometric.yaml](../configs/01_base/controllers/geometric.yaml) uses XYZ gains **Kp [5, 5, 8], Kd [6, 6, 4], Ki [0.5, 0.5, 0.5]**. Hold, line and helix use the same values with truth and ESKF. The D term multiplies velocity error directly. The CAPE grid supplies a complete controller per row, so a regression test checks its PID row against the base profile. These gains were selected on the synthetic CPU backend. See [the validation conditions](experiments.md#pid-baseline).
+The shared position PID in [geometric.yaml](../configs/01_base/controllers/geometric.yaml) uses XYZ gains **Kp [5, 5, 8], Kd [6, 6, 4], Ki [0.5, 0.5, 0.5]**. All PID profiles use the same values with truth and ESKF. The D term multiplies velocity error directly. The CAPE grid supplies a complete controller per row, so a regression test checks its PID row against the base profile. These gains were selected on the synthetic CPU backend. See [the validation conditions](experiments.md#pid-baseline).
 
 The previous helix gains (Kp [20, 20, 16], Kd [9, 9, 7], Ki [2, 2, 0.5]) and the previous ESKF pair (Kp [5, 5, 8], Kd [2.5, 2.5, 4], Ki [0.5, 0.5, 0.5]) were used with a different angular feedforward law. To reproduce those runs use the previous revision and the original config snapshots. Old controller YAML containing the removed derivative smoothing parameter must omit it when migrating.
 
@@ -147,7 +147,7 @@ The parameters are `position_w_m` (`null` means the actual center of mass after 
 
 ### Moving paths
 
-`line` travels `distance_m` along the initial horizontal heading. Both moving paths inherit `takeoff.yaml` and `completion.yaml`. The launch uses its own `takeoff_acceleration_m_s2`. A fixed `start_hover_s` separates the vertical climb from the path. At release, the state must have met the four `entry_*_tolerance_*` bounds for `entry_dwell_s`. The run aborts on an unsettled start. No state is overwritten. See [phase recording](telemetry.md).
+`line` travels `distance_m` along the initial horizontal heading. The [fixed-heading experiments](trajectory_comparison.md) use `circle` (radius_m), `square` (side_m and corner_setback_m), `figure_eight` (x_amplitude_m, y_amplitude_m and height_m) and `helix` (yaw_mode fixed). All moving paths inherit `takeoff.yaml` and `completion.yaml`. The launch uses its own `takeoff_acceleration_m_s2`. A fixed `start_hover_s` separates the vertical climb from the path. At release, the state must have met the four `entry_*_tolerance_*` bounds for `entry_dwell_s`. The run aborts on an unsettled start. No state is overwritten. See [phase recording](telemetry.md).
 
 ### `helix`
 
@@ -210,7 +210,7 @@ Before a sweep starts, the configs of all points are validated. If a single poin
 | v1 | v2 |
 |---|---|
 | `control:` (gains and limits mixed together) | `limits:` (`max_tilt_rad`, `max_yaw_rate_rad_s`, `max_acceleration_m_s2`) + `controller: {kind: geometric, gains}` |
-| `trajectory: {kind, hold: {...}, spiral: {...}, completion: {...}}` | `trajectory: {kind: hold/helix, parameters of that kind}` + top-level `completion:` |
+| `trajectory: {kind, hold: {...}, spiral: {...}, completion: {...}}` | `trajectory: {kind: hold/line/circle/square/figure_eight/helix, parameters of that kind}` + top-level `completion:` |
 | `trajectory.spiral.start_delay_s` | `vehicle.launch.spin_up_s` |
 | `spiral_duration_s` | Replace with a cruise speed and peak tangential acceleration |
 | `initial_speed_tolerance_m_s`, `initial_angular_speed_tolerance_rad_s` | `rest_speed_tolerance_m_s`, `rest_angular_speed_tolerance_rad_s` |

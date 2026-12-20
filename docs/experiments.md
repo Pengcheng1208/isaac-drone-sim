@@ -1,6 +1,6 @@
 # Version6 实验配置
 
-单次实验从 `configs/04_experiments/` 下的 `default.yaml`（定点悬停）、`line.yaml`（水平直线）或 `helix.yaml`（螺旋上升）开始。三个入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留带噪声的传感器记录，默认关闭物理扰动。
+四轨迹对照请看[固定航向实验](trajectory_comparison.md)。其余单次实验可从 `configs/04_experiments/` 下的 `default.yaml`（定点悬停）、`line.yaml`（水平直线）或 `helix.yaml`（螺旋上升）开始。这些入口都使用 PID 位置环、几何姿态环和仿真真值反馈，保留带噪声的传感器记录，默认关闭物理扰动。
 
 在仓库根目录执行以下命令。第一行只检查配置和 USD 文件，第二行在 Isaac Lab 环境里运行无界面实验。
 
@@ -30,11 +30,11 @@ python main.py --config configs/04_experiments/helix.yaml --visualizer none
 
 出发时，仿真真值须已连续 0.5 s 满足位置误差 ≤ 0.10 m、速度 ≤ 0.10 m/s、三维姿态误差角 ≤ 0.10 rad、角速度 ≤ 0.20 rad/s。未达标会中止本次实验，避免改变计划时序或强行写回机体状态。每个物理步的 `start_hover_check` 记录检查结果。比较起点时，取 `released=true` 那一行的 `pre_step_state`。不同工况的实际初值允许在容差内变化。放行前，预测控制器的预览终止于起点悬停参考。
 
-直线沿初始航向前进 32 m。螺旋使用相同起点，需要调整航向时在加速期间平滑完成。两条轨迹都沿原路径减速到零，随后保持终点位置和末端航向。起点悬停不触发终点判据。
+直线沿初始航向前进 32 m。螺旋使用相同起点，需要调整航向时在加速期间平滑完成。所有运动轨迹均沿原路径减速到零，随后保持终点位置和末端航向。起点悬停不触发终点判据。
 
 ## 只提取巡航数据
 
-- `mission_phase` 依次为 `spin_up`、`takeoff`、`start_hover`、路径名（`line` 或 `helix`）和 `hold`。
+- `mission_phase` 依次为 `spin_up`、`takeoff`、`start_hover`、路径名（`line`、`circle`、`square`、`helix` 或 `figure_eight`）和 `hold`。
 - `trajectory_phase` 按参考速度曲线划分为 `accelerate`、`cruise`、`decelerate`。起飞和悬停不参加这三段统计。控制器持有的参考采样时刻到物理步结束必须完全位于同一段内，跨界行留空，仍计入大阶段。实际速度偏离目标的样本仍会保留，便于公平比较误差。
 - `cruise.csv` 自动保存匀速段的全部物理步，列与 `basic.csv` 相同。即使预览 CSV 降采样，巡航数据仍保留全频率。如果没有完整巡航步，就没有该文件和对应指标。原始传感器数据仍保存在 `telemetry.jsonl`，传感器测量时间可能早于数据发布时刻。
 - `metrics.json` 中的 `phases.cruise.position_error_rms_m` 给出巡航段位置误差。路径总指标已经包含三个子段，不能与子段指标重复累加。历史日志没有这些标签，不能直接作为巡航样本。
@@ -46,7 +46,7 @@ python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --rank cr
 
 ## 速度和加速度
 
-在 `04_experiments/` 里新建实验 YAML，或直接继承默认值。两项在合并后的直线和螺旋配置中都必填。纯悬停没有沿程速度。
+在 `04_experiments/` 里新建实验 YAML，或直接继承默认值。两项在合并后的各运动轨迹配置中都必填。纯悬停没有沿程速度。
 
 ```yaml
 extends: helix.yaml
@@ -120,8 +120,8 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 | `01_base/simulation.yaml` | 仿真步长、控制间隔、场景、记录与视频 |
 | `01_base/drone/arl_robot_1.yaml` | USD、初始条件、螺旋桨和电机、分配器、失配比例 |
 | `02_modules/controllers/cascaded.yaml` | 分层控制选择。默认使用 `position: pid` 配合 `attitude: geometric` |
-| `01_base/controllers/geometric.yaml`、`02_modules/controllers/helix.yaml` | 默认增益和限制、螺旋任务专用覆盖值 |
-| `02_modules/trajectories/hold.yaml`、`02_modules/trajectories/helix.yaml` | 参考轨迹与任务完成判据 |
+| `01_base/controllers/geometric.yaml`、`02_modules/controllers/helix.yaml` | 默认增益和限制、运动任务共用飞行包线 |
+| `02_modules/trajectories/` | 参考轨迹与任务完成判据 |
 | `02_modules/sensors/pixhawk.yaml` | 采样、安装位置、噪声与偏差、延迟、传感器种子与反馈来源 |
 | `02_modules/environment/effects.yaml`、`wind_demo.yaml` | 风速分布与机身气动参数、未标定的演示值 |
 | `02_modules/uncertainty/switches.yaml` | 模型、执行器和环境的开关及执行器和环境种子 |

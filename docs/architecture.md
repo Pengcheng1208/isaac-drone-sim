@@ -32,7 +32,7 @@ The four layers describe the cascaded baseline. A controller that supplies rotor
 | `isaac_drone/b_experiments/` | Control and physics scheduling, runner, hooks, batch and resume |
 | `isaac_drone/b_experiments/uncertainty.py` | Physical uncertainty switches for model, actuators and wind, plus seed lookup |
 | `isaac_drone/c_flight_control/controllers/` | Controller interface, registry and composition of the position and attitude loops |
-| `isaac_drone/c_flight_control/l1_trajectory/` | `SegmentedTrajectory` framework, hold, shared vertical takeoff and start hover, straight line, cylindrical helix, ninth-degree speed ramps with a prescribed cruise speed, feasibility screening, completion criterion at the end point |
+| `isaac_drone/c_flight_control/l1_trajectory/` | `SegmentedTrajectory` framework, hold, shared vertical takeoff and start hover, straight line, level circle, smooth square, 3D figure eight, cylindrical helix, ninth-degree speed ramps with a prescribed cruise speed, feasibility screening, completion criterion at the end point |
 | `isaac_drone/c_flight_control/l2_position/` | Position PID, integral limits, anti-windup and thrust-vector shaping |
 | `isaac_drone/c_flight_control/l3_attitude/` | Desired attitude, angular rates and geometric torque control |
 | `isaac_drone/c_flight_control/l4_allocation/` | Bounded allocation of the requested body wrench to four rotor thrusts |

@@ -11,7 +11,7 @@ position, velocity, acceleration, motor speeds, force, torque, and position erro
 
 ## Path phases and cruise-only data
 
-`mission_phase` identifies the interval start in the coarse schedule. The path phase is nested under `line` or `helix`. The same `trajectory_phase` appears at the JSONL root, in `basic`, and in both CSV files. Its value is `accelerate`, `cruise` or `decelerate` only when the entire interval from the held reference timestamp through the physics endpoint fits inside that piece of the reference law. The value is blank elsewhere. A tracking error never removes a row. See `metadata.json` for the absolute `trajectory_intervals` triples (name, start, end).
+`mission_phase` identifies the interval start in the coarse schedule. The path phase is nested under `line`, `circle`, `square`, `figure_eight` or `helix`. The same `trajectory_phase` appears at the JSONL root, in `basic`, and in both CSV files. Its value is `accelerate`, `cruise` or `decelerate` only when the entire interval from the held reference timestamp through the physics endpoint fits inside that piece of the reference law. The value is blank elsewhere. A tracking error never removes a row. See `metadata.json` for the absolute `trajectory_intervals` triples (name, start, end).
 
 `cruise.csv` is created on the first qualifying step and retains every such step regardless of preview stride. A run without cruise samples has no cruise file or cruise metrics. Check the final run status before comparing partial logs. `metrics.json` contains the whole path and each nested phase. Do not add these overlapping groups. Compare runs with `python -m isaac_drone compare runs/A runs/B --phase cruise`. The plots align on the first selected interval while raw clocks stay absolute.
 

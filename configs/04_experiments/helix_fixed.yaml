@@ -1,0 +1,5 @@
+# 与圆形、圆角正方形、三维八字统一航向。原 helix.yaml 保留切向航向。
+extends: helix.yaml
+trajectory:
+  yaw_mode: fixed
+  yaw_offset_rad: 0.0

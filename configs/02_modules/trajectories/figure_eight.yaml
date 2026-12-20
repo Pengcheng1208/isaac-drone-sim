@@ -1,0 +1,9 @@
+# 从共用悬停点出发，保持初始航向，完成一圈后回到起点。
+extends: [takeoff.yaml, completion.yaml]
+trajectory:
+  kind: figure_eight
+  cruise_speed_m_s: 3.0
+  max_tangential_acceleration_m_s2: 3.0
+  x_amplitude_m: 5.0         # 初始航向半幅，单位 m
+  y_amplitude_m: 2.5         # 左向半幅，单位 m
+  height_m: 2.0              # 每个环相对中心的升高量，单位 m

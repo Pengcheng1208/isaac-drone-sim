@@ -153,7 +153,9 @@ def test_stale_sensor_switch_group_is_rejected_even_when_master_is_off():
         resolve_config(tree, run_name="old")
 
 
-@pytest.mark.parametrize("name", ["default", "helix", "line", "helix_wind", "helix_motor"])
+@pytest.mark.parametrize(
+    "name", ["default", "helix", "line", "circle", "square", "figure_eight", "helix_fixed", "helix_wind", "helix_motor"]
+)
 def test_physical_switches_never_rewrite_the_sensor_profile(name):
     path = EXPERIMENT_CONFIG.with_name(name + ".yaml")
     profile = load_config(HELIX_CONFIG)["sensors"]

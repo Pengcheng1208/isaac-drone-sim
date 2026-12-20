@@ -17,7 +17,7 @@
 
 | 层 | 主要输入 | 主要输出和代码 |
 |---|---|---|
-| [L1 轨迹规划](c_flight_control/l1_trajectory/) | 任务、时间、初始状态及飞行限制 | 参考位置、速度、加速度、高阶导数、航向及其导数。共用 [takeoff.py](c_flight_control/l1_trajectory/takeoff.py)，几何路径见 [line.py](c_flight_control/l1_trajectory/line.py) 和 [helix.py](c_flight_control/l1_trajectory/helix.py) |
+| [L1 轨迹规划](c_flight_control/l1_trajectory/) | 任务、时间、初始状态及飞行限制 | 参考位置、速度、加速度、高阶导数、航向及其导数。共用 [takeoff.py](c_flight_control/l1_trajectory/takeoff.py)，支持直线、圆形、圆角正方形、螺旋和三维八字。见[轨迹数学定义](../docs/trajectory_comparison.md) |
 | [L2 位置控制](c_flight_control/l2_position/) | 世界系参考状态、反馈位置和速度、积分状态 | 限幅后的世界系推力向量（N）。见 [pid.py](c_flight_control/l2_position/pid.py) |
 | [L3 姿态控制](c_flight_control/l3_attitude/) | 推力向量、参考航向、当前姿态和角速度 | [reference.py](c_flight_control/l3_attitude/reference.py) 求目标姿态与总推力（N），[geometric.py](c_flight_control/l3_attitude/geometric.py) 求机体系力矩（N·m） |
 | [L4 推力分配](c_flight_control/l4_allocation/) | 机体系力和力矩、分配矩阵、每桨推力上下限 | 四个旋翼的目标推力（N）、分配残差及饱和标记。见 [allocator.py](c_flight_control/l4_allocation/allocator.py) |

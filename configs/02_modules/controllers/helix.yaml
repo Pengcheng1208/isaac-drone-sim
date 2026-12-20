@@ -1,4 +1,4 @@
-# 直线和螺旋只调整飞行包线，位置 PID 统一继承 01_base/controllers/geometric.yaml。
+# 各运动任务共用的飞行包线，位置 PID 统一继承 01_base/controllers/geometric.yaml。
 limits:
   max_tilt_rad: 1.3962634015954636      # 80°：独立检查总加速度产生的倾角
   max_yaw_rate_rad_s: 6.283185307179586  # tangent 模式的偏航角速度上限
