@@ -82,7 +82,7 @@ python batch.py --config configs/04_experiments/helix_speed_sweep.yaml --dry-run
 
 ## 只改变一项
 
-[带风螺旋](../configs/04_experiments/helix_wind.yaml)与无风实验共用参考轨迹。起转 2 s 结束后，世界 X 轴出现 OU 湍流。
+[带风螺旋](../configs/04_experiments/helix_wind.yaml)与无风实验共用参考轨迹。起转结束后，世界 X 轴出现 OU 湍流。默认起转 2 s。地面起飞配置的 `effects.wind.start_time_s` 为 `null`，自动采用最终的 `vehicle.launch.spin_up_s`。指定数字可覆盖此行为。
 
 ```bash
 python -m isaac_drone validate --config configs/04_experiments/helix_wind.yaml
@@ -115,14 +115,16 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 
 ## 配置文件分工
 
-`extends` 支持一个路径或一组路径，按文件所在目录解析。列表从左到右合并，最后应用当前文件与命令行覆盖值。映射逐层合并，列表整体替换。改变 `kind` 会替换该模块全部参数。例如从 `hold` 切换到 `helix` 时，不会继承悬停目标。
+`extends` 支持一个路径或一组路径，按文件所在目录解析。列表从左到右合并，最后应用当前文件与命令行覆盖值。映射逐层合并，列表整体替换。改变轨迹的 `kind` 或控制器的 `architecture` 会整体替换该模块。例如从 `hold` 切换到 `helix` 时，不会继承悬停目标。
 
 | 路径（相对 configs/） | 负责的参数 |
 |---|---|
 | `01_base/simulation.yaml` | 仿真步长、控制间隔、场景、记录与视频 |
 | `01_base/drone/arl_robot_1.yaml` | USD、初始条件、螺旋桨和电机、分配器、失配比例 |
+| `03_tasks/base.yaml`、`03_tasks/hold.yaml` | 公共模块组合、空中定点悬停任务 |
+| `01_base/controllers/cape.yaml` | RISE 和三种 NMPC 的默认参数 |
 | `02_modules/controllers/cascaded.yaml` | 分层控制选择。默认使用 `position: pid` 配合 `attitude: geometric` |
-| `01_base/controllers/geometric.yaml`、`02_modules/controllers/helix.yaml` | 默认增益和限制、运动任务共用飞行包线 |
+| `01_base/controllers/geometric.yaml`、`02_modules/controllers/flight_limits.yaml` | 默认增益和限制、运动任务共用飞行包线 |
 | `02_modules/trajectories/` | 参考轨迹与任务完成判据 |
 | `02_modules/sensors/pixhawk.yaml` | 采样、安装位置、噪声与偏差、延迟、传感器种子与反馈来源 |
 | `02_modules/environment/effects.yaml`、`wind_demo.yaml` | 风速分布与机身气动参数、未标定的演示值 |
@@ -181,4 +183,4 @@ python batch.py --config configs/04_experiments/helix_com.yaml --dry-run --grid 
 
 九次多项式用于速度过渡，两端的一至四阶导数为零。加减速各需 (315/128) × 巡航速度 ÷ 最大切向加速度。路径不足以达到设定速度时，配置检查会报出所需长度和可用长度。起飞前仍检查推力、倾角、总加速度及偏航角速度。详见[数学推导](spiral_math.md)。
 
-`controller.architecture: cascaded` 将位置控制、姿态参考和姿态控制分别实现。使用 `architecture: full_state` 和 `algorithm` 选择整机控制。通过 YAML 继承旧控制器时，同时将 `kind` 写成新注册名，以便整体替换旧增益。批量对照可用整个 `controller` 映射作为变量。[CAPE 实验](cape.md)给出五个分环组合、三个整机组合及其验证范围。
+`controller.architecture: cascaded` 将位置控制、姿态参考和姿态控制分别实现。使用 `architecture: full_state` 和 `algorithm` 选择整机控制。分环实验可直接指定 `controller.position`。加载器按所选方法读取 `controller_defaults`，再应用显式增益。注册名 `controller.kind` 由加载器生成。[CAPE 实验](cape.md)给出五个分环组合、三个整机组合及其验证范围。

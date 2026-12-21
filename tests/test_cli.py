@@ -28,6 +28,13 @@ def recording_yaml(tmp_path):
     return path
 
 
+def test_cli_and_python_default_to_the_same_experiment(cli):
+    parser, _ = cli.build_parser()
+    args = parser.parse_args(["validate"])
+    assert cli.configure(args) == load_config()
+    assert load_config()["logging"]["run_name"] == "default"
+
+
 def test_default_validation_reports_recording_disabled(cli, capsys):
     assert cli.main(["validate"]) == 0
     output = json.loads(capsys.readouterr().out)

@@ -6,10 +6,10 @@ from support.synthetic import SyntheticBackend
 from test_backend_contract import make_backend
 
 from isaac_drone.a_infrastructure.common.types import Wrench
-from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, load_config
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, load_config
 from isaac_drone.b_experiments.loop import MotionControlLoop
 
-EXAMPLE = EXPERIMENT_CONFIG.with_name("helix_motor.yaml")
+EXAMPLE = DEFAULT_CONFIG.with_name("helix_motor.yaml")
 K0 = 0.00001376312
 
 
@@ -67,7 +67,7 @@ def test_motor_seed_replays_independent_of_other_domains_and_reset_does_not_comp
 def test_hidden_coefficients_change_physics_and_logged_errors_only_after_command():
     def first_step(enabled):
         cfg = load_config(
-            EXPERIMENT_CONFIG,
+            DEFAULT_CONFIG,
             [
                 f"uncertainty.enabled={enabled}",
                 "uncertainty.model.thrust_coefficient=true",

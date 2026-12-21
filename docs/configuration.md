@@ -2,15 +2,17 @@
 
 For the Version6 defaults and per-parameter switches, see [experiments.md](experiments.md). The examples below use the current task and experiment files. See [batch.md](batch.md) for resume and manifest details.
 
-An experiment consists of one YAML file (which can inherit from one or more parents) and optional command-line overrides. All configs are strictly validated before the flight: unknown fields, duplicate keys, NaN/Inf, wrong vector lengths, and a boolean written where a number is expected all raise an error, and default values are not substituted automatically.
+An experiment consists of one YAML file (which can inherit from one or more parents) and optional command-line overrides. All configs are strictly validated before the flight: unknown fields, duplicate keys, NaN/Inf, wrong vector lengths, and a boolean written where a number is expected all raise an error, and controller defaults are selected by method.
 
 ## 1. File organization and inheritance
 
 | File | Contents |
 |---|---|
-| `configs/03_tasks/arl_robot_1.yaml` | Base config: simulation, vehicle, thrusters, scene, logging, recording, default geometric controller, hover in place from an airborne initial state (hold) |
+| `configs/04_experiments/default.yaml` | Default for both the CLI and Python loader. Selects the hold task with physical disturbances off. |
+| `configs/03_tasks/base.yaml` | Shared task settings. Each runnable task adds a trajectory and completion policy. |
+| `configs/03_tasks/hold.yaml` | Stationary hover from an airborne initial state |
 | `configs/03_tasks/helix.yaml` | Ground launch, prescribed-speed helix, automatic simulation duration and endpoint hover checks |
-| `configs/03_tasks/helix_moderate.yaml` | Same geometry and acceleration, cruise at 2 m/s |
+| `configs/04_experiments/helix_moderate.yaml` | Same geometry and acceleration, cruise at 2 m/s |
 | `configs/04_experiments/helix_wind.yaml` | Same timing as the standard helix with uncalibrated wind and drag parameters |
 
 A child file inherits from a parent file with `extends: <relative path>` and only needs to write the differences:
@@ -43,7 +45,8 @@ The full config after overrides is written to `config.json` in the run directory
 | `recording` | Optional multi-view video (isaaclab backend only) |
 | `vehicle` | Asset, rotor geometry, directions, optional gyroscopic inertia, thrust bounds, thrust coefficients, reaction torque ratio, launch and initial conditions |
 | `limits` | Flight envelope **shared** by the controller and the trajectory planner: `max_tilt_rad`, `max_yaw_rate_rad_s`, `max_acceleration_m_s2` |
-| `controller` | `kind` + the parameters of that controller (see Section 4) |
+| `controller` | Architecture, control methods and explicit overrides (see Section 4) |
+| `controller_defaults` | Shared gains grouped by method. Only the selected values are copied into the resolved controller. |
 | `allocation` | Weights and regularization of the bounded weighted allocation |
 | `trajectory` | `kind` + the parameters of that trajectory (see Section 5) |
 | `completion` | Completion criterion for hovering at the end point; `null` means no criterion (the run succeeds once all steps finish) |
@@ -74,7 +77,7 @@ The V6 experiment switches `uncertainty.enabled` and `uncertainty.environment.wi
 
 The wind field is the sum of the mean wind `velocity_w_m_s`, the gusts `gusts`, and the OU turbulence `turbulence`. A linear gradient `spatial_gradient_per_s` can also be added:
 
-- **Time window** `start_time_s` / `end_time_s`: outside the window the air is still, and at `start_time_s` the wind appears at full strength. The OU process takes its value from the stationary distribution at reset and evolves at every physics step after that, so the turbulence is already at full strength when the window opens and does not grow gradually from 0. `helix.yaml` sets `start_time_s` to 2 s, which is when spin-up ends.
+- **Time window** `start_time_s` / `end_time_s`: outside the window the air is still, and at `start_time_s` the wind appears at full strength. The OU process takes its value from the stationary distribution at reset and evolves at every physics step after that, so the turbulence is already at full strength when the window opens and does not grow gradually from 0. Ground launches use `start_time_s: null` to follow the final `vehicle.launch.spin_up_s` (default 2 s). A numeric value schedules the wind independently.
 - **Turbulence** `turbulence.mode`:
   - `axes` (default): each world axis uses an independent OU process, and `time_constant_s` and `stationary_std_w_m_s` each take 3 numbers. To make only one axis random, set the standard deviation of the other two axes to 0.
   - `direction`: a single OU process is used along `direction_w` (normalized automatically), and `time_constant_s` and `stationary_std_w_m_s` each take 1 number. `[1, 0, 0]`, `[0, 1, 0]`, and `[0, 0, 1]` mean a single axis, and `[1, 1, 0]` means 45° in the horizontal plane.
@@ -119,6 +122,13 @@ For an airborne start, the `closed_loop` trajectory is anchored to the estimator
 
 ## 4. Controller
 
+For cascaded control, use `architecture: cascaded` with `position` and `attitude`. For direct rotor commands, use `architecture: full_state` with `algorithm`. Changing architecture in a child YAML replaces the controller selection. The loader selects gains after applying CLI and sweep overrides. Explicit controller parameters take priority over the selected defaults. The resolved configuration records the derived registry name in `controller.kind`.
+
+```bash
+python -m isaac_drone validate --set controller.position=rise
+python -m isaac_drone validate --set 'controller={architecture: full_state, algorithm: nominal_nmpc}'
+```
+
 ### `geometric`: default PID + Lee SO(3)
 
 See [CAPE experiments](cape.md) for alternative position loops and direct rotor control.
@@ -133,7 +143,7 @@ This controller consists of a position-loop PID and an SO(3) attitude PD, and in
 | `integral_limit_m_s` [m·s] | Per-axis upper limit of the position error integral; the integral stops growing when allocation saturates or the thrust direction is limited |
 | `attitude_kp` [N·m/rad], `angular_rate_kd` [N·m·s/rad] | Direct torque gains of the attitude-loop PD (the attitude loop has no integral term) |
 
-The shared position PID in [geometric.yaml](../configs/01_base/controllers/geometric.yaml) uses XYZ gains **Kp [5, 5, 8], Kd [6, 6, 4], Ki [0.5, 0.5, 0.5]**. All PID profiles use the same values with truth and ESKF. The D term multiplies velocity error directly. The CAPE grid supplies a complete controller per row, so a regression test checks its PID row against the base profile. These gains were selected on the synthetic CPU backend. See [the validation conditions](experiments.md#pid-baseline).
+The shared position PID in [geometric.yaml](../configs/01_base/controllers/geometric.yaml) uses XYZ gains **Kp [5, 5, 8], Kd [6, 6, 4], Ki [0.5, 0.5, 0.5]**. All PID profiles use the same values with truth and ESKF. The D term multiplies velocity error directly. The cascaded CAPE grid varies only the position method. Its PID row uses these shared gains. RISE and NMPC settings come from [cape.yaml](../configs/01_base/controllers/cape.yaml). These gains were selected on the synthetic CPU backend. See [the validation conditions](experiments.md#pid-baseline).
 
 The previous helix gains (Kp [20, 20, 16], Kd [9, 9, 7], Ki [2, 2, 0.5]) and the previous ESKF pair (Kp [5, 5, 8], Kd [2.5, 2.5, 4], Ki [0.5, 0.5, 0.5]) were used with a different angular feedforward law. To reproduce those runs use the previous revision and the original config snapshots. Old controller YAML containing the removed derivative smoothing parameter must omit it when migrating.
 
@@ -185,7 +195,7 @@ def build(params, *, vehicle, limits):
     return MyController(params, vehicle, limits)
 ```
 
-It is also possible to skip registration and pass a controller instance directly to `MotionControlLoop(config, backend, controller=...)`.
+Select the registered controller with `controller: {architecture: full_state, algorithm: my_controller, kp: [1, 1, 1]}`. It is also possible to skip registration and pass a controller instance directly to `MotionControlLoop(config, backend, controller=...)`.
 
 To share the launch, extend `FlightParams` with a path length property, then implement `FlightTrajectory._build_path(entry, law)`. Return one `Segment` with `is_path=True` and the supplied law. Its reference must start at the supplied stationary pose and finish at rest. See `line.py`. Each `Segment` supplies a setpoint function of normalized arc length and its first four derivatives, path length, yaw change and a `CruiseTimeLaw`. See `isaac_drone/c_flight_control/l1_trajectory/helix.py`.
 
@@ -194,7 +204,7 @@ To share the launch, extend `FlightParams` with a path length property, then imp
 Robustness experiments follow the approach of Kidambi (IEEE Access 2025) and sweep over parameter mismatch and disturbance strength, for example:
 
 ```bash
-python -m isaac_drone sweep --config configs/03_tasks/helix_moderate.yaml --grid model_mismatch.mass_ratio=[0.75,0.9,1.0,1.15,1.3]
+python -m isaac_drone sweep --config configs/04_experiments/helix_moderate.yaml --grid model_mismatch.mass_ratio=[0.75,0.9,1.0,1.15,1.3]
 python -m isaac_drone sweep --config configs/04_experiments/helix_wind.yaml \
     --grid 'effects.wind.turbulence.stationary_std_w_m_s=[0,0.5,1]' --grid 'seeds.environment=[0,1,2,3,4]'
 ```
@@ -210,16 +220,3 @@ python -m isaac_drone compare runs/<A> runs/<B> --labels no_integral integral --
 ```
 
 Before a sweep starts, the configs of all points are validated. If a single point diverges, it is only recorded as failed and the sweep continues. The results are written to `runs/sweep_<MMDD-HHMM>/summary.{csv,json,md}`, sorted in ascending order of the `--rank` metric. The run directory of each point is `points/<index>/`, where the index is the `index` column in the summary. For metric names, see `isaac_drone/f_data/evaluation/metrics.py` (write the name directly for an overall metric, and `phase.metric` for a per-phase metric).
-
-## 8. Migrating from schema_version 1
-
-| v1 | v2 |
-|---|---|
-| `control:` (gains and limits mixed together) | `limits:` (`max_tilt_rad`, `max_yaw_rate_rad_s`, `max_acceleration_m_s2`) + `controller: {kind: geometric, gains}` |
-| `trajectory: {kind, hold: {...}, spiral: {...}, completion: {...}}` | `trajectory: {kind: hold/line/circle/square/figure_eight/helix, parameters of that kind}` + top-level `completion:` |
-| `trajectory.spiral.start_delay_s` | `vehicle.launch.spin_up_s` |
-| `spiral_duration_s` | Replace with a cruise speed and peak tangential acceleration |
-| `initial_speed_tolerance_m_s`, `initial_angular_speed_tolerance_rad_s` | `rest_speed_tolerance_m_s`, `rest_angular_speed_tolerance_rad_s` |
-| `kind: spiral` alias | Removed; use `helix` |
-| `configs/arl_robot_1_helix.yaml` | `configs/03_tasks/helix.yaml` (`extends: arl_robot_1.yaml`) |
-| Telemetry `mission_phase`: `delay/takeoff/spiral/hold` | `spin_up/takeoff/start_hover/helix/hold` |

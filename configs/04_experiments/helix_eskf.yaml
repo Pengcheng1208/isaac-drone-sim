@@ -1,4 +1,4 @@
-# 与 helix_feedback.yaml 共享轨迹、传感器和 PID。GPS 采样时刻更新，再重算至当前。
+# 与 helix.yaml 共享轨迹、传感器和 PID。GPS 采样时刻更新，再重算至当前。
 extends:
-  - helix_feedback.yaml
+  - helix.yaml
   - ../02_modules/estimation/eskf.yaml

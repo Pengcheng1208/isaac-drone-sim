@@ -12,7 +12,7 @@ Add a controller by writing a parameter dataclass and a factory::
     def build(params: MyParams, *, vehicle: VehicleModel, limits: FlightLimits) -> Controller:
         return MyController(params, vehicle, limits)
 
-and select it with ``controller: {kind: my_controller, ...params}`` in YAML.
+and select it with ``controller: {architecture: full_state, algorithm: my_controller, ...params}`` in YAML.
 """
 
 from __future__ import annotations
@@ -99,10 +99,7 @@ def normalize_controller(section: Mapping) -> dict:
     if not isinstance(section, Mapping):
         raise ConfigurationError("controller must be a mapping")
     config = dict(section)
-    if "architecture" not in config:
-        return config  # Version5 already uses registry names.
-
-    architecture = config.pop("architecture")
+    architecture = config.pop("architecture", None)
     if architecture == "cascaded":
         position = config.pop("position", None)
         if (

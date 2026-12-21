@@ -21,7 +21,7 @@ from .base import CONTROLLERS, ControllerDiagnostics, FlightLimits, VehicleModel
 
 @dataclass(frozen=True)
 class GeometricGains:
-    """``controller: {kind: geometric}`` gains; limits come from the shared ``limits:`` section.
+    """PID and geometric attitude gains; limits come from the shared ``limits:`` section.
 
     position_kp [s^-2], velocity_kd [s^-1], position_ki [s^-3] (0 disables an axis),
     integral_limit_m_s [m s], attitude_kp [N m/rad], angular_rate_kd [N m s/rad].

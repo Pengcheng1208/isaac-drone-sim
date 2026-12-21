@@ -55,7 +55,7 @@ Wait until the terminal shows `Scene ready: connect the stream client, then pres
 
 **6. Start the run**: click the terminal where the command is running so that it has the input focus, then press **Enter**. The default helix lasts about 28.89 s of simulation time including the hover window and plays back in real time by default. If the physics and recording are slower than real time, playback slows down accordingly (see `playback` in the output). When the run ends, it prints `{"success": ...}`, the program exits, and the stream disconnects. To fly again, repeat step 4.
 
-To change the trajectory or the gains, just change `--config` or add `--set`, for example `--config configs/03_tasks/helix_moderate.yaml` or `--set simulation.seed=13`. For batch runs without display, use `--visualizer none` (`--wait-for-start` is not needed when not streaming).
+To change the trajectory or the gains, just change `--config` or add `--set`, for example `--config configs/04_experiments/helix_moderate.yaml` or `--set simulation.seed=13`. For batch runs without display, use `--visualizer none` (`--wait-for-start` is not needed when not streaming).
 
 **7. Check the results and power off**
 

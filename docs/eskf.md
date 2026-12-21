@@ -5,13 +5,13 @@
 在已配置 Isaac Lab 的仓库根目录运行以下命令。前两条只检查配置和资产。
 
 ```bash
-python -m isaac_drone validate --config configs/04_experiments/helix_feedback.yaml
+python -m isaac_drone validate --config configs/04_experiments/helix.yaml
 python -m isaac_drone validate --config configs/04_experiments/helix_eskf.yaml
-python -m isaac_drone run --config configs/04_experiments/helix_feedback.yaml --visualizer none --livestream 0
+python -m isaac_drone run --config configs/04_experiments/helix.yaml --visualizer none --livestream 0
 python -m isaac_drone run --config configs/04_experiments/helix_eskf.yaml --visualizer none --livestream 0
 ```
 
-[真值组](../configs/04_experiments/helix_feedback.yaml)与 [ESKF 组](../configs/04_experiments/helix_eskf.yaml)共用物理模型、轨迹、随机种子和全部控制参数。五种分环控制器都用纠偏后的推力方向确定姿态。角速度和角加速度前馈使用轨迹解析 jerk、snap 和航向导数，忽略反馈修正量的时间导数。加速度或倾角限幅生效时，当前步暂停推力导数前馈，偏航前馈仍按自身限制计算。两组采用原来的起点和终点悬停判据。
+[真值组](../configs/04_experiments/helix.yaml)与 [ESKF 组](../configs/04_experiments/helix_eskf.yaml)共用物理模型、轨迹、随机种子和全部控制参数。五种分环控制器都用纠偏后的推力方向确定姿态。角速度和角加速度前馈使用轨迹解析 jerk、snap 和航向导数，忽略反馈修正量的时间导数。加速度或倾角限幅生效时，当前步暂停推力导数前馈，偏航前馈仍按自身限制计算。两组采用原来的起点和终点悬停判据。
 
 其他实验可在 `extends` 列表末尾加入 [../02_modules/estimation/eskf.yaml](../configs/02_modules/estimation/eskf.yaml)。也可同时设置 `estimation.mode=closed_loop` 和 `estimation.kind=eskf`，省略参数时使用内置默认值。五种分环控制和三种整机 NMPC 共用同一 VehicleState。滤波器切换不会自动调整控制器增益。
 

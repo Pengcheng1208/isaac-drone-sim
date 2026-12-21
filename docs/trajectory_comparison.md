@@ -15,7 +15,7 @@
 - `yaw_mode: fixed` 配合 `yaw_offset_rad: 0.0` 保持初始航向。`tangent` 让机头跟随水平切线。两种模式均可加偏航偏移。起点航向与目标不同时，只在第一次加速期间平滑对齐。终点保持最终航向。
 - `path_rotation_rad` 在圆形、正方形和八字形中绕起点旋转几何路径，相对于初始航向逆时针为正。螺旋用世界系的 `initial_phase_rad` 设置起点相对圆心的方位。改变偏航不会旋转几何路径。
 - 圆角正方形和八字形在切向模式下使用保守偏航角速度上界做预检。上界可能高于实际峰值。报告中 `yaw_rate_upper_bound_by_phase_rad_s` 给出上界，此时全局精确峰值留空。
-- 要复现旧的单圈闭合路径配置，请显式设置 `turns: 1`。旧的螺旋切向航向可用 `yaw_mode: tangent` 恢复。[helix_fixed.yaml](../configs/04_experiments/helix_fixed.yaml) 保留为兼容入口。独立的悬停和直线测试不受影响。
+- 单圈闭合路径可设置 `turns: 1`。[螺旋实验](../configs/04_experiments/helix.yaml)默认保持初始航向，使用 `yaw_mode: tangent` 可切换为切向航向。独立的悬停和直线测试不受影响。
 
 ## 运行与取数
 

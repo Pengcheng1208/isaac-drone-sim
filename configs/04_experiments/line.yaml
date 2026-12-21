@@ -2,4 +2,3 @@
 extends:
   - ../03_tasks/line.yaml
   - ../02_modules/uncertainty/switches.yaml
-  - ../02_modules/controllers/cascaded.yaml

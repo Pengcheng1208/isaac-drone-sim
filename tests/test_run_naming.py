@@ -69,7 +69,7 @@ def test_taken_names_get_a_numeric_suffix(tmp_path):
 
 
 def test_run_name_defaults_to_the_yaml_file_name_and_can_be_overridden():
-    assert load_config(DEFAULT_CONFIG)["logging"]["run_name"] == "arl_robot_1"
+    assert load_config(DEFAULT_CONFIG)["logging"]["run_name"] == "default"
     assert load_config(HELIX_CONFIG)["logging"]["run_name"] == "helix"
     assert load_config(HELIX_CONFIG, overrides=["logging.run_name=baseline"])["logging"]["run_name"] == "baseline"
     for bad in ('""', "5", "[a]"):
@@ -80,7 +80,7 @@ def test_run_name_defaults_to_the_yaml_file_name_and_can_be_overridden():
 def test_runs_are_named_by_start_time_config_and_backend(tmp_path):
     config = load_config(DEFAULT_CONFIG, overrides=["simulation.duration_s=0.05"])
     result = run_simulation(config, figures=False, log=lambda *_: None, log_root=tmp_path)
-    assert re.fullmatch(r"\d{4}-\d{4}_arl_robot_1_synth(_\d+)?", result.run_dir.name)
+    assert re.fullmatch(r"\d{4}-\d{4}_default_synth(_\d+)?", result.run_dir.name)
     started = json.loads((result.run_dir / "metadata.json").read_text())["provenance"]["started_utc"]
     assert result.run_dir.name.startswith(stamp(datetime.fromisoformat(started)))
     named = run_simulation(config, figures=False, log=lambda *_: None, log_root=tmp_path, directory_name="07")

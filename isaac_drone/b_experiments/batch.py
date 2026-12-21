@@ -15,7 +15,7 @@ from pathlib import Path
 import yaml
 
 from isaac_drone.a_infrastructure.config import REPO_ROOT, ConfigurationError, load_yaml_tree, resolve_config
-from isaac_drone.a_infrastructure.config.loader import parse_yaml, resolve_config_path
+from isaac_drone.a_infrastructure.config.loader import parse_yaml
 from isaac_drone.f_data.evaluation.catalog import final_event
 from isaac_drone.f_data.evaluation.metrics import compute_metrics, flatten
 from isaac_drone.f_data.recording.naming import available_path, stamp
@@ -33,7 +33,7 @@ def add_batch_arguments(parser):
 
 
 def run_batch_cli(args) -> int:
-    path = resolve_config_path(args.config)
+    path = Path(args.config).expanduser().resolve()
     spec = parse_yaml(path.read_text(encoding="utf-8"), str(path))
     axes = []
     if isinstance(spec, dict) and ("variables" in spec or "base" in spec):
@@ -205,7 +205,7 @@ def run_sweep(
         raise ConfigurationError("--workers must be a positive integer")
     if resume and output_dir is None:
         raise ConfigurationError("--resume requires --output pointing to an existing batch")
-    path = resolve_config_path(config_path)
+    path = Path(config_path).expanduser().resolve()
     points = grid_points(grid)
     tree = load_yaml_tree(path)
     manifest = _plan(tree, path.stem, grid, base_overrides, points)

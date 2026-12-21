@@ -11,7 +11,7 @@ from test_estimation_runtime import steps
 
 from isaac_drone.a_infrastructure.common.rotations import rotation_exp, rpy_to_rotation
 from isaac_drone.a_infrastructure.config import (
-    EXPERIMENT_CONFIG,
+    DEFAULT_CONFIG,
     ConfigurationError,
     load_config,
     load_yaml_tree,
@@ -21,13 +21,13 @@ from isaac_drone.c_flight_control.controllers import normalize_controller
 from isaac_drone.e_sensing.estimation import ESKF
 from isaac_drone.e_sensing.estimation.fusion import EskfParams
 
-PROFILE = EXPERIMENT_CONFIG.with_name("helix_eskf.yaml")
+PROFILE = DEFAULT_CONFIG.with_name("helix_eskf.yaml")
 OPTIONS = ["estimation.kind=eskf", "estimation.mode=closed_loop"]
 DT = 0.005
 
 
 def new_filter(*options, com=(0.0, 0.0, 0.0)):
-    cfg = load_config(EXPERIMENT_CONFIG, [*OPTIONS, *options])
+    cfg = load_config(DEFAULT_CONFIG, [*OPTIONS, *options])
     f = ESKF(cfg["estimation"], cfg["sensors"], cfg["simulation"], cfg["vehicle"]["initial_state"])
     f.bind(np.array(com), [0, 0, 0], "midpoint")
     f.reset()
@@ -147,7 +147,7 @@ def test_reject_invalid_config(override):
 
 @pytest.mark.parametrize("section", OUTER + DIRECT, ids=lambda s: normalize_controller(s)["kind"])
 def test_every_controller_uses_current_estimate_on_next_tick(section):
-    tree = load_yaml_tree(EXPERIMENT_CONFIG)
+    tree = load_yaml_tree(DEFAULT_CONFIG)
     tree["controller"] = section
     cfg = resolve_config(tree, OPTIONS, run_name="filter")
     loop, records = steps(cfg, 46)
@@ -183,7 +183,7 @@ def test_sensor_diagnostics_and_model_error_do_not_leak_into_filter():
 
 
 def test_profile_pair_and_saved_metrics(tmp_path):
-    control = load_config(PROFILE.with_name("helix_feedback.yaml"))
+    control = load_config(PROFILE.with_name("helix.yaml"))
     cfg = load_config(PROFILE)
     for key in ("controller", "trajectory", "sensors", "simulation", "completion"):
         assert cfg[key] == control[key]

@@ -3,12 +3,14 @@ limits:                          # 控制器与轨迹规划共用的飞行包线
   max_yaw_rate_rad_s: 1.0471975511965976
   max_acceleration_m_s2: null    # 未额外设置指令加速度限制
 
-controller:
-  kind: geometric                # 几何控制（默认基准）：位置环 PID + Lee SO(3) 姿态 PD，含 jerk/snap 前馈；见 docs/configuration.md
-  # 方案 B 的位置环基线。CPU 合成刚体整定，真值和 ESKF 共用，待 Isaac Lab 验证。
-  position_kp: [5.0, 5.0, 8.0]   # P [s^-2]
-  velocity_kd: [6.0, 6.0, 4.0]   # D [s^-1]，直接乘速度误差
-  position_ki: [0.5, 0.5, 0.5]   # I [s^-3]
-  integral_limit_m_s: [1.0, 1.0, 1.0]  # 位置误差积分 ∫e dt 的逐轴上限 [m s]
-  attitude_kp: [1.85, 1.85, 0.4] # 直接力矩增益 [N m/rad]
-  angular_rate_kd: [0.5, 0.5, 0.09] # [N m s/rad]
+# 默认增益按控制环分组，选定控制器后再应用实验和命令行的覆盖值。
+controller_defaults:
+  pid:
+    # 方案 B 的位置环基线。CPU 合成刚体整定，真值和 ESKF 共用，待 Isaac Lab 验证。
+    position_kp: [5.0, 5.0, 8.0]   # P [s^-2]
+    velocity_kd: [6.0, 6.0, 4.0]   # D [s^-1]，直接乘速度误差
+    position_ki: [0.5, 0.5, 0.5]   # I [s^-3]
+    integral_limit_m_s: [1.0, 1.0, 1.0]  # 位置误差积分 ∫e dt 的逐轴上限 [m s]
+  geometric:
+    attitude_kp: [1.85, 1.85, 0.4] # 直接力矩增益 [N m/rad]
+    angular_rate_kd: [0.5, 0.5, 0.09] # [N m s/rad]

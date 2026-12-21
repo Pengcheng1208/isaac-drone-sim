@@ -22,5 +22,5 @@ def test_repository_paths_after_moving_packages():
     root = Path(__file__).resolve().parents[1]
     assert root == REPO_ROOT == config.REPO_ROOT == runner.REPO_ROOT
     assert root / "assets" == assets.ASSETS_DIR
-    assert root / "configs/04_experiments/default.yaml" == config.EXPERIMENT_CONFIG
-    assert config.load_config(config.EXPERIMENT_CONFIG)["trajectory"]["kind"] == "hold"
+    assert root / "configs/04_experiments/default.yaml" == config.DEFAULT_CONFIG
+    assert config.load_config(config.DEFAULT_CONFIG)["trajectory"]["kind"] == "hold"

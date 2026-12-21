@@ -80,29 +80,51 @@ def test_overrides_parse_yaml_values_and_validate_the_result():
             apply_override({"controller": {}}, bad)
 
 
-def test_legacy_paths_preserve_task_and_experiment_behavior(tmp_path):
-    from isaac_drone.a_infrastructure.config import CONFIG_DIR, EXPERIMENT_CONFIG
+def test_removed_paths_are_not_redirected():
+    from isaac_drone.a_infrastructure.config import CONFIG_DIR
 
-    old_task = CONFIG_DIR / "helix.yaml"
-    old_experiment = CONFIG_DIR / "experiments/helix.yaml"
-    assert load_config(old_task) == load_config(HELIX_CONFIG)
-    assert load_config(old_experiment) == load_config(EXPERIMENT_CONFIG.with_name("helix.yaml"))
-    assert not load_config(old_task)["effects"]["wind"]["enabled"]
-    assert not load_config(old_experiment)["effects"]["wind"]["enabled"]
-    custom = tmp_path / "custom.yaml"
-    custom.write_text(f"extends: {old_experiment}\nsimulation:\n  seed: 55\n")
-    assert load_config(custom)["simulation"]["seed"] == 55
-    with pytest.raises(ConfigurationError):
-        load_yaml_tree(tmp_path / "configs/helix.yaml")
+    for name in (
+        "helix.yaml",
+        "experiments/helix.yaml",
+        "03_tasks/arl_robot_1.yaml",
+        "04_experiments/helix_feedback.yaml",
+        "04_experiments/helix_fixed.yaml",
+        "02_modules/controllers/helix.yaml",
+    ):
+        with pytest.raises(ConfigurationError, match="Cannot read"):
+            load_yaml_tree(CONFIG_DIR / name)
 
 
-def test_all_layered_profiles_resolve_without_legacy_aliases(monkeypatch):
+def test_all_tasks_and_experiments_resolve():
     from isaac_drone.a_infrastructure.cli import main
-    from isaac_drone.a_infrastructure.config import CONFIG_DIR, loader
+    from isaac_drone.a_infrastructure.config import CONFIG_DIR
 
-    monkeypatch.setattr(loader, "_LEGACY_PATHS", {})
     for profile in CONFIG_DIR.glob("0[34]_*/*.yaml"):
-        if set(load_yaml_tree(profile)) == {"base", "variables"}:
+        tree = load_yaml_tree(profile)
+        if profile == CONFIG_DIR / "03_tasks/base.yaml":
+            assert "trajectory" not in tree
+        elif set(tree) == {"base", "variables"}:
             assert main(["sweep", "--config", str(profile), "--dry-run"]) == 0
         else:
             load_config(profile)
+
+
+def test_architecture_switch_replaces_cascade_and_uses_only_its_own_parameters(tmp_path):
+    p = tmp_path / "direct.yaml"
+    p.write_text(f"extends: {DEFAULT_CONFIG}\ncontroller: {{architecture: full_state, algorithm: adaptive_nmpc}}")
+    assert load_config(p)["controller"] == {
+        "architecture": "full_state",
+        "algorithm": "adaptive_nmpc",
+        "kind": "adaptive_nmpc",
+        "horizon": 8,
+        "stride": 4,
+        "window": 20,
+    }
+    with pytest.raises(ConfigurationError, match="architecture"):
+        load_config(overrides=["controller={kind: geometric}"])
+
+
+def test_moderate_helix_changes_only_speed_and_derived_duration():
+    slow = load_config(DEFAULT_CONFIG.with_name("helix_moderate.yaml"))
+    expected = load_config(HELIX_CONFIG, ["trajectory.cruise_speed_m_s=2.0", "logging.run_name=helix_moderate"])
+    assert slow == expected

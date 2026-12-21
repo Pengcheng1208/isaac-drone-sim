@@ -6,8 +6,17 @@
 |---|---|---|
 | [01_base](01_base/) | 仿真时钟、机体、电机和控制器的默认参数 | 修改共用的物理设置或默认增益 |
 | [02_modules](02_modules/) | 轨迹、控制器选择、传感器、环境和不确定性开关 | 维护可复用的单个模块 |
-| [03_tasks](03_tasks/) | 组合模块，设置起始状态、起飞流程、任务时长和专用增益 | 定义一套可复用的飞行任务 |
+| [03_tasks](03_tasks/) | 组合模块，设置起始状态、起飞流程、轨迹和完成判据 | 定义一套可复用的飞行任务 |
 | [04_experiments](04_experiments/) | 选择任务、覆盖本次实验条件，也可指定批量变量 | 做一次实验或一组对照实验 |
+
+## 默认入口与控制器
+
+命令行省略 `--config` 或在 Python 中调用 `load_config()`，都会读取 [default.yaml](04_experiments/default.yaml)。它使用 [hold.yaml](03_tasks/hold.yaml) 从空中定点悬停。六个任务共用 [base.yaml](03_tasks/base.yaml)，该文件只组合基础模块，运行时请选具体任务或实验。
+
+- [cascaded.yaml](02_modules/controllers/cascaded.yaml) 选择位置 PID 和几何姿态环。[geometric.yaml](01_base/controllers/geometric.yaml) 中的 `controller_defaults.pid` 和 `controller_defaults.geometric` 分别提供两环增益。单次调参可用 `--set 'controller.position_kp=[5,5,8]'`。
+- [cape.yaml](01_base/controllers/cape.yaml) 提供 RISE 和三种 NMPC 的初值。用 `--set controller.position=rise` 切换位置环，或用 `--set 'controller={architecture: full_state, algorithm: nominal_nmpc}'` 选择整机控制。加载器只将选中方法的参数写入生效配置，自动计算 `controller.kind`。
+- [flight_limits.yaml](02_modules/controllers/flight_limits.yaml) 将五个运动任务的最大倾角和偏航角速度设为 80° 和 360°/s。悬停沿用基础值 60° 和 60°/s。
+- 地面起飞时，`effects.wind.start_time_s: null` 表示在电机起转结束后起风，默认 2 s。填入数字可按仿真时钟单独指定起风时刻，包括 0 s。
 
 ## 固定航向的四轨迹对照
 
@@ -39,21 +48,23 @@
 
 ## 同一条螺旋轨迹，为什么有多份 helix.yaml？
 
-- [轨迹模块](02_modules/trajectories/helix.yaml)定义半径 1 m、5 圈、爬升 5 m 的参考轨迹，继承起飞和完成条件。[控制模块](02_modules/controllers/helix.yaml)只覆盖运动任务的倾角和偏航角速度限制。
+- [轨迹模块](02_modules/trajectories/helix.yaml)定义半径 1 m、5 圈、爬升 5 m 的参考轨迹，继承起飞和完成条件。
 - [螺旋任务](03_tasks/helix.yaml)配置地面起转、起飞、螺旋和终点悬停。直接运行任务层会使用任务的传感器误差。单桨随机偏差需通过实验开关启用。
-- [螺旋实验](04_experiments/helix.yaml)继承螺旋任务，选择位置 PID 和几何姿态控制，默认关闭物理扰动，记录带噪声的测量数据，飞控使用仿真真值。
+- [螺旋实验](04_experiments/helix.yaml)继承螺旋任务，沿用位置 PID 和几何姿态控制，默认关闭物理扰动，记录带噪声的测量数据，飞控使用仿真真值。
 
-任务回答“飞什么、怎么飞”，实验回答“选哪个任务、在什么条件下跑、比较什么”。任务文件也可以单独运行。现有 [batch.yaml](04_experiments/batch.yaml) 用悬停任务比较两组位置增益。
+任务回答“飞什么、怎么飞”，实验回答“选哪个任务、在什么条件下跑、比较什么”。具体任务也可以单独运行。现有 [batch.yaml](04_experiments/batch.yaml) 用悬停任务比较两组位置增益。
 
 [五种位置环](04_experiments/cape_cascaded.yaml)和[三种整机控制](04_experiments/cape_full_state.yaml)是交给 `batch.py` 的两份批量配置。[控制方法和实验步骤](../docs/cape.md)说明了如何更换轨迹。
 
 ## 传感器与反馈来源
 
-[传感器配置](02_modules/sensors/pixhawk.yaml)包含五路测量的固有误差、采样延迟和随机种子。`sensors.enabled` 决定是否采样。`estimation.mode` 决定飞控读取的状态。使用 `truth` 可以在记录带噪读数的同时直接用真值控制。`closed_loop` 可继承 [eskf.yaml](02_modules/estimation/eskf.yaml)，用 IMU 预测并按采样时间融合磁力计、气压计和 GPS。对照实验见 [helix_eskf.yaml](04_experiments/helix_eskf.yaml) 与 [helix_feedback.yaml](04_experiments/helix_feedback.yaml)。
+[传感器配置](02_modules/sensors/pixhawk.yaml)包含五路测量的固有误差、采样延迟和随机种子。`sensors.enabled` 决定是否采样。`estimation.mode` 决定飞控读取的状态。使用 `truth` 可以在记录带噪读数的同时直接用真值控制。`closed_loop` 可继承 [eskf.yaml](02_modules/estimation/eskf.yaml)，用 IMU 预测并按采样时间融合磁力计、气压计和 GPS。对照实验见 [helix_eskf.yaml](04_experiments/helix_eskf.yaml) 与 [helix.yaml](04_experiments/helix.yaml)。
 
-[物理不确定性开关](02_modules/uncertainty/switches.yaml)只控制模型失配、执行器偏差和环境扰动。旧实验中的 `uncertainty.sensors` 整段需要删除，`seeds.sensors` 仍可在实验层覆盖。
+[物理不确定性开关](02_modules/uncertainty/switches.yaml)只控制模型失配、执行器偏差和环境扰动。`seeds.sensors` 仍可在实验层覆盖。
 
 ## 速度对照实验
+
+[2 m/s 螺旋](04_experiments/helix_moderate.yaml)直接继承螺旋任务，只覆盖巡航速度。它保留任务层的电机参数范围，默认没有启用任何单桨偏差。
 
 [轨迹模块](02_modules/trajectories/helix.yaml)提供 `cruise_speed_m_s: 3.0` 与 `max_tangential_acceleration_m_s2: 3.0`。每次加载螺旋实验时都校验两项，可继承或在实验的 `trajectory` 下覆盖。起飞和螺旋段时长自动计算。纯悬停不需要这两个参数。
 
@@ -90,4 +101,4 @@ python batch.py --config configs/04_experiments/helix_wind.yaml --dry-run --grid
 
 目录编号用于整理文件。实际加载取决于 `extends`，相对路径从当前文件所在目录解析。多个父文件从左到右合并，再应用当前文件和命令行覆盖，最后按开关处理误差参数。检查运行目录的 `config.json` 可以确认生效值。
 
-旧版旋翼风任务已移除。复现历史实验请检出对应提交。其他旧版路径仍由加载器解析。详见[实验配置](../docs/experiments.md)和[批量运行](../docs/batch.md)。
+加载器只读取实际存在的路径。复现历史实验请检出对应提交。详见[实验配置](../docs/experiments.md)和[批量运行](../docs/batch.md)。

@@ -84,7 +84,7 @@ OpenUSD's `diagonalInertia` is the inertia in principal-axis coordinates, and `p
 
 ## 4. What can be configured
 
-The base config is `configs/03_tasks/arl_robot_1.yaml`. Each experiment can use a file that inherits it with `extends` and is passed with `--config`, or a one-off override with `--set` (see [configuration.md](configuration.md)). Unrecognized fields, duplicate YAML keys, NaN/Inf, wrong unit shapes and negative time constants all raise an error.
+The CLI and Python loader default to `configs/04_experiments/default.yaml`. Tasks share `configs/03_tasks/base.yaml` and select their own trajectory. Choose an experiment with `--config` and override individual settings with `--set` (see [configuration.md](configuration.md)). Unrecognized fields, duplicate YAML keys, NaN/Inf, wrong unit shapes and negative time constants all raise an error.
 
 - `simulation`: physics step size, control decimation, render decimation, gravity, device, random seed, duration.
 - `recording`: off by default. The default frame rate is 60, each camera view is 1280×720, and the camera views can be any non-empty list without duplicates chosen from `overview/follow/top`. When an old config omits the whole section, the default values are filled in. When recording is enabled, the frame rate must not exceed the physics rate and the image dimensions must be positive even numbers. The CLI can override the switch, frame rate, size and camera views for a single run.

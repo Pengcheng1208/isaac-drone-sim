@@ -12,13 +12,13 @@ import math
 import sys
 from pathlib import Path
 
-from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, load_config, resolve_asset, validate_config
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, load_config, resolve_asset, validate_config
 
 CAMERAS = ("overview", "follow", "top")
 
 
 def _config_arguments(parser):
-    parser.add_argument("--config", type=Path, default=EXPERIMENT_CONFIG, help="Experiment YAML (default: %(default)s)")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Experiment YAML (default: %(default)s)")
     parser.add_argument(
         "--set",
         dest="overrides",

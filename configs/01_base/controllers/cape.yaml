@@ -1,0 +1,22 @@
+# CAPE 对照实验的仿真初值。分环和整机 NMPC 共用同名方法的默认参数。
+controller_defaults:
+  rise:
+    lambda_s_inv: 1.6
+    damping_s_inv: 2.5
+    sign_gain_m_s3: 0.6
+    smoothing_m_s: 0.25
+    integral_limit_m_s2: 2.0
+  nominal_nmpc:
+    horizon: 8
+    stride: 4
+  adaptive_nmpc:
+    horizon: 8
+    stride: 4
+    window: 20
+  robust_nmpc:
+    horizon: 8
+    stride: 4
+    corridor_m: 2.0
+    margin_m: 0.1
+    radius_max_m: 0.35
+    gamma: 0.5

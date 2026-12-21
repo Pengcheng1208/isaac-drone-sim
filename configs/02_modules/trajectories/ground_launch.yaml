@@ -16,4 +16,4 @@ vehicle:
 
 effects:
   wind:
-    start_time_s: 2.0           # 风在起转结束时直接出现
+    start_time_s: null          # 跟随最终的 spin_up_s。可显式指定起风时刻 [s]

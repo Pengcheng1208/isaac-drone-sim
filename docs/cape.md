@@ -23,7 +23,7 @@ python batch.py --config configs/04_experiments/cape_full_state.yaml --dry-run
 
 - [分环组](../configs/04_experiments/cape_cascaded.yaml)固定姿态增益，仅切换位置环。先在同一条轨迹上比较五种方法。
 - [整机组](../configs/04_experiments/cape_full_state.yaml)按同一种 NMPC 分别与分环组配对，比较架构变化。两组的输入维度和代价项不同，不能直接用求解器内部代价排名。
-- 更换轨迹时，在两份批量文件中把 `base` 同时改成 `helix.yaml`。每项会整体替换 `controller`，其中 PID 组与基础配置使用相同增益，修改默认值时应同步更新这组参数。先核对巡航速度、最大切向加速度、推力余量和参考序列，再在 Isaac Lab 环境去掉 `--dry-run` 启动仿真。不要把预检当成完成了飞行。
+- 更换轨迹时，在两份批量文件中把 `base` 同时改成 `helix.yaml`。分环组只切换 `controller.position`，共用 [PID 和姿态增益](../configs/01_base/controllers/geometric.yaml)。整机组按行替换 `controller`。两组的 NMPC 参数均来自 [cape.yaml](../configs/01_base/controllers/cape.yaml)。先核对巡航速度、最大切向加速度、推力余量和参考序列，再在 Isaac Lab 环境去掉 `--dry-run` 启动仿真。不要把预检当成完成了飞行。
 - 为区分自适应和鲁棒反馈的作用，后续可在同一轨迹上单独引入质量失配或风场。理想模型下三种 NMPC 的结果可能很接近。比较位置误差、饱和比例、计算时间和任务完成情况。
 
 ## 两条控制路径

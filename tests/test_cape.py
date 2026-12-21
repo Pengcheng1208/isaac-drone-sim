@@ -9,7 +9,8 @@ from support.synthetic import SyntheticBackend
 
 from isaac_drone.a_infrastructure.common.types import TrajectorySetpoint, VehicleState
 from isaac_drone.a_infrastructure.common.validation import ConfigurationError
-from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, load_yaml_tree, resolve_config
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, load_config, load_yaml_tree, resolve_config
+from isaac_drone.b_experiments.batch import _overrides, grid_points
 from isaac_drone.b_experiments.loop import MotionControlLoop
 from isaac_drone.c_flight_control.controllers import normalize_controller
 from isaac_drone.c_flight_control.controllers.nmpc import Adaptive, ModelUpdate, Robust
@@ -17,7 +18,11 @@ from isaac_drone.c_flight_control.l3_attitude.geometric import GeometricAttitude
 
 
 def selections(mode):
-    return load_yaml_tree(EXPERIMENT_CONFIG.with_name(f"cape_{mode}.yaml"))["variables"]["controller"]
+    spec = load_yaml_tree(DEFAULT_CONFIG.with_name(f"cape_{mode}.yaml"))
+    path = DEFAULT_CONFIG.with_name(spec["base"])
+    return [
+        load_config(path, _overrides(point))["controller"] for point in grid_points(list(spec["variables"].items()))
+    ]
 
 
 OUTER = selections("cascaded")
@@ -25,7 +30,7 @@ DIRECT = selections("full_state")
 
 
 def loop_for(section, trajectory=None):
-    tree = load_yaml_tree(EXPERIMENT_CONFIG)
+    tree = load_yaml_tree(DEFAULT_CONFIG)
     tree["controller"] = section
     config = resolve_config(tree, run_name="cape")
     loop = MotionControlLoop(config, SyntheticBackend(config), trajectory=trajectory)
@@ -39,7 +44,7 @@ def test_experiment_matrix():
     assert [s["algorithm"] for s in DIRECT] == methods
     for name in ("attitude", "attitude_kp", "angular_rate_kd"):
         assert all(s[name] == OUTER[0][name] for s in OUTER)
-    baseline = load_yaml_tree(EXPERIMENT_CONFIG)["controller"]
+    baseline = load_config(DEFAULT_CONFIG)["controller"]
     for key in ("position_kp", "velocity_kd", "position_ki"):
         assert OUTER[0][key] == baseline[key]
     for section in OUTER:

@@ -9,7 +9,7 @@ import pytest
 from support.synthetic import SyntheticBackend, run_simulation
 
 from isaac_drone.a_infrastructure.common.types import VehicleState
-from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, ConfigurationError, load_config
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, ConfigurationError, load_config
 from isaac_drone.b_experiments.loop import MotionControlLoop
 from isaac_drone.c_flight_control.l1_trajectory.takeoff import EntryCheck
 from isaac_drone.f_data.datasets.export import export_run
@@ -19,7 +19,7 @@ from isaac_drone.f_data.evaluation.plots import load_basic_csv, phase_starts
 
 
 def config(name, *overrides):
-    return load_config(EXPERIMENT_CONFIG.with_name(name + ".yaml"), overrides)
+    return load_config(DEFAULT_CONFIG.with_name(name + ".yaml"), overrides)
 
 
 def flight(name, *overrides):

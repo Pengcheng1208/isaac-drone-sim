@@ -1,2 +1,0 @@
-# ESKF 的真值对照入口。共用默认 PID、解析前馈和起点悬停检查。
-extends: helix.yaml

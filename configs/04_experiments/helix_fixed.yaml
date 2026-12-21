@@ -1,5 +1,0 @@
-# 兼容已有固定航向实验。标准 helix.yaml 现在也默认保持初始航向。
-extends: helix.yaml
-trajectory:
-  yaw_mode: fixed
-  yaw_offset_rad: 0.0

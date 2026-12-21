@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from support.synthetic import run_simulation
 
-from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, load_config
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, load_config
 from isaac_drone.f_data.datasets.export import export_run
 from isaac_drone.f_data.evaluation.metrics import compute_metrics, load_records
 from isaac_drone.f_data.recording import RunRecorder
@@ -15,7 +15,7 @@ from isaac_drone.f_data.recording import RunRecorder
 
 @pytest.fixture
 def flight(tmp_path):
-    config = load_config(EXPERIMENT_CONFIG, overrides=["simulation.duration_s=0.325", "logging.every_n_steps=10"])
+    config = load_config(DEFAULT_CONFIG, overrides=["simulation.duration_s=0.325", "logging.every_n_steps=10"])
     return run_simulation(config, log_root=tmp_path, figures=False).run_dir
 
 

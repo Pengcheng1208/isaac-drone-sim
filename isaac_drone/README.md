@@ -34,10 +34,10 @@
 
 ## 路径迁移
 
-根目录的启动命令及 YAML 路径保持不变。包根的 `cli.py` 和 `assets.py` 保留原脚本入口，旧查看器仍可使用 `from isaac_drone.sim.isaaclab import app`。直接导入内部模块的外部脚本需要切换到上表的新路径，例如：
+命令行和 Python 的 `load_config()` 默认使用 [悬停实验](../configs/04_experiments/default.yaml)。包根的 `cli.py` 和 `assets.py` 保留原脚本入口，旧查看器仍可使用 `from isaac_drone.sim.isaaclab import app`。直接导入内部模块的外部脚本需要切换到上表的新路径，例如：
 
 ```python
-from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, load_config
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, load_config
 from isaac_drone.b_experiments.loop import MotionControlLoop
 from isaac_drone.c_flight_control.l2_position.pid import PositionPID
 ```

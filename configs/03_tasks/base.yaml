@@ -1,8 +1,9 @@
-# V5 兼容入口。V6 实验默认使用 04_experiments/default.yaml。
+# 任务共用配置。具体任务补充轨迹和完成条件。
 extends:
   - ../01_base/simulation.yaml
   - ../01_base/drone/arl_robot_1.yaml
   - ../01_base/controllers/geometric.yaml
+  - ../01_base/controllers/cape.yaml
+  - ../02_modules/controllers/cascaded.yaml
   - ../02_modules/environment/effects.yaml
   - ../02_modules/sensors/pixhawk.yaml
-  - ../02_modules/trajectories/hold.yaml

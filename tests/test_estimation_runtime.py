@@ -12,8 +12,8 @@ from test_golden_regression import assert_matches_golden, fly
 from isaac_drone.a_infrastructure.common.rotations import matrix_to_quaternion, rotation_exp
 from isaac_drone.a_infrastructure.common.types import VehicleState
 from isaac_drone.a_infrastructure.config import (
+    DEFAULT_CONFIG,
     DEFAULT_SENSORS,
-    EXPERIMENT_CONFIG,
     HELIX_CONFIG,
     ConfigurationError,
     load_config,
@@ -95,7 +95,7 @@ def test_enabling_sensors_does_not_change_the_flight():
 
 def test_truth_feedback_ignores_sensor_seed_but_logs_distinct_measurements():
     def flight(seed):
-        return steps(load_config(EXPERIMENT_CONFIG, [f"seeds.sensors={seed}"]), 44)[1]
+        return steps(load_config(DEFAULT_CONFIG, [f"seeds.sensors={seed}"]), 44)[1]
 
     a, b = flight(7), flight(8)
     assert not np.array_equal(a[-1]["sensors"]["gps"]["position_w_m"], b[-1]["sensors"]["gps"]["position_w_m"])
@@ -107,8 +107,8 @@ def test_truth_feedback_ignores_sensor_seed_but_logs_distinct_measurements():
 def test_filter_requires_sampling_and_only_gets_measured_channels(passthrough):
     options = ["estimation.mode=closed_loop", "estimation.kind=passthrough"]
     with pytest.raises(ConfigurationError, match="enabled sensors"):
-        load_config(EXPERIMENT_CONFIG, [*options, "sensors.enabled=false"])
-    closed, records = steps(load_config(EXPERIMENT_CONFIG, options), 44)
+        load_config(DEFAULT_CONFIG, [*options, "sensors.enabled=false"])
+    closed, records = steps(load_config(DEFAULT_CONFIG, options), 44)
     inputs = closed.state_provider.last_readings
     for name, fields in {
         "imu": {"accelerometer_m_s2", "gyroscope_rad_s"},

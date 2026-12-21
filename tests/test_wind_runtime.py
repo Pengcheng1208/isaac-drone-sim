@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 from support.synthetic import SyntheticBackend, run_simulation
 
-from isaac_drone.a_infrastructure.config import EXPERIMENT_CONFIG, load_config
+from isaac_drone.a_infrastructure.config import DEFAULT_CONFIG, load_config
 from isaac_drone.b_experiments.loop import MotionControlLoop
 from isaac_drone.f_data.evaluation.catalog import settings_line
 
-WIND = EXPERIMENT_CONFIG.with_name("helix_wind.yaml")
+WIND = DEFAULT_CONFIG.with_name("helix_wind.yaml")
 
 
 def config(*overrides):
@@ -87,3 +87,10 @@ def test_new_wind_plots(tmp_path):
     plots = {p.name for p in (run / "plots").glob("*.png")}
     assert {"wind.png", "wind_drag.png", "wind_torque.png"} <= plots
     assert not plots & {"ou_force.png", "ou_torque.png", "rotor_wind.png"}
+
+
+def test_wind_follows_effective_spin_up_unless_explicitly_scheduled():
+    spin = ["vehicle.launch.spin_up_s=3.0"]
+    assert load_config(WIND, spin)["effects"]["wind"]["start_time_s"] == 3.0
+    assert load_config(WIND, [*spin, "effects.wind.start_time_s=0.0"])["effects"]["wind"]["start_time_s"] == 0.0
+    assert load_config(WIND)["effects"]["wind"]["start_time_s"] == 2.0

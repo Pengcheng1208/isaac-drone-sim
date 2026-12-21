@@ -1,0 +1,4 @@
+# 空中初始状态定点悬停。
+extends:
+  - base.yaml
+  - ../02_modules/trajectories/hold.yaml

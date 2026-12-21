@@ -2,7 +2,6 @@
 extends:
   - ../03_tasks/helix.yaml
   - ../02_modules/uncertainty/switches.yaml
-  - ../02_modules/controllers/cascaded.yaml
 
 # 单次实验可取消下列注释覆盖轨迹模块的默认值。
 # trajectory:

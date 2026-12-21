@@ -24,6 +24,7 @@ from isaac_drone.c_flight_control.controllers import (
     BoundedAllocator,
     ControllerDiagnostics,
     GeometricController,
+    normalize_controller,
 )
 
 
@@ -484,7 +485,8 @@ def test_controller_registry_and_strict_geometric_params():
     assert CONTROLLERS.names() == sorted(
         ["geometric", "rise_geometric", *methods, *(f"{m}_geometric" for m in methods)]
     )
-    section = load_config()["controller"]
+    section = normalize_controller(load_config()["controller"])
+    assert CONTROLLERS.parse(section, "controller")[0] == "geometric"
     for bad in ({"kind": "cascaded_pid"}, {"position_ki": [1.0, 1.0]}, {"unknown_gain": 1.0}):
         with pytest.raises(ConfigurationError):
             CONTROLLERS.parse({**section, **bad}, "controller")

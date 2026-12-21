@@ -1,5 +1,5 @@
 # 保持相同的起飞和轨迹几何，降低参考巡航速度。
-extends: helix.yaml
+extends: ../03_tasks/helix.yaml
 
 trajectory:
   cruise_speed_m_s: 2.0

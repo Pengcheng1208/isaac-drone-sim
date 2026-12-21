@@ -5,8 +5,8 @@ allocation, trajectory, completion, effects, model_mismatch, scene, logging,
 sensors (optional), estimation (optional). Plugin sections (``controller``,
 ``trajectory``) are validated by the parameter dataclass registered for their
 ``kind``. Native Isaac Lab fields are validated against the installed classes
-by the backend builder. The optional sections get their defaults in
-``load_config`` so configurations written before they existed stay valid.
+by the backend builder. Controller defaults are resolved from the final
+selection before validation and before the run snapshot is written.
 """
 
 from __future__ import annotations
@@ -23,14 +23,14 @@ from isaac_drone.a_infrastructure.common.params import parse_params
 from isaac_drone.a_infrastructure.common.validation import ConfigurationError, finite_array
 from isaac_drone.b_experiments.uncertainty import apply_switches, validate_switches
 from isaac_drone.c_flight_control.controllers import CONTROLLERS, FlightLimits, normalize_controller
+from isaac_drone.c_flight_control.controllers.base import CASCADED_KINDS
 from isaac_drone.c_flight_control.l1_trajectory import TRAJECTORIES, CompletionParams, FlightParams
 from isaac_drone.e_sensing.estimation import DEFAULT_ESTIMATION, ESTIMATION_MODES, estimator_factory, validate_eskf
 
 from .loader import CONFIG_DIR, apply_override, load_yaml_tree
 
-DEFAULT_CONFIG = CONFIG_DIR / "03_tasks" / "arl_robot_1.yaml"
+DEFAULT_CONFIG = CONFIG_DIR / "04_experiments" / "default.yaml"
 HELIX_CONFIG = CONFIG_DIR / "03_tasks" / "helix.yaml"
-EXPERIMENT_CONFIG = CONFIG_DIR / "04_experiments" / "default.yaml"
 SCHEMA_VERSION = 2
 DEFAULT_RECORDING = {
     "enabled": False,
@@ -42,8 +42,7 @@ DEFAULT_RECORDING = {
 # Pixhawk 6C sensor set: ICM-42688-P IMU at the root link origin, IST8310 magnetometer, MS5611 barometer,
 # ZED-F9P-class RTK GNSS. Datasheet densities are single-sided (RMS = density·√(f_s/2)), which is the MATLAB
 # imuSensor default NoiseType "double-sided" (σ per sample = NoiseDensity·√(f_s/s), s = 2).
-# A configuration written before this section existed gets it switched off, so it records exactly what it
-# did before whatever its physics step; configs/03_tasks/arl_robot_1.yaml carries the same values with enabled: true.
+# Sampling is off if sensors are omitted. The Pixhawk module enables them for every standard task.
 DEFAULT_SENSORS = {
     "enabled": False,
     "imu": {
@@ -202,6 +201,28 @@ def load_config(path: str | Path = DEFAULT_CONFIG, overrides=()) -> dict:
     return resolve_config(load_yaml_tree(path), overrides, run_name=Path(path).stem)
 
 
+def _resolve_controller(section, defaults) -> dict:
+    """Select the matching gains after YAML, CLI and grid overrides are known."""
+    kind = normalize_controller(section)["kind"]
+    _keys(defaults, {*CASCADED_KINDS, "geometric"}, set(), "controller_defaults")
+    attitude = defaults.get("geometric", {})
+    inner_keys = {"attitude_kp", "angular_rate_kd"}
+    _keys(attitude, inner_keys, set(), "controller_defaults.geometric")
+    # Check inactive profiles too, so a typo cannot hide until a later sweep.
+    for method, params in defaults.items():
+        if method == "geometric":
+            continue
+        path = f"controller_defaults.{method}"
+        if not isinstance(params, Mapping) or (inner_keys | {"kind"}) & params.keys():
+            raise ConfigurationError(f"{path} must contain only position or prediction parameters")
+        CONTROLLERS.parse({"kind": CASCADED_KINDS[method], **attitude, **params}, path)
+    if section["architecture"] == "cascaded":
+        gains = {**attitude, **defaults.get(section["position"], {})}
+    else:
+        gains = defaults.get(section["algorithm"], {})
+    return {**gains, **section, "kind": kind}
+
+
 def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
     """Build one independent run from a reusable YAML tree, without re-reading files for each grid point."""
     config = deepcopy(tree)
@@ -210,6 +231,8 @@ def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
         config["model_mismatch"].setdefault("com_offset_b_m", [0.0, 0.0, 0.0])
     for assignment in overrides:
         apply_override(config, assignment)
+    if "controller" in config:
+        config["controller"] = _resolve_controller(config["controller"], config.pop("controller_defaults", {}))
     config.setdefault("recording", deepcopy(DEFAULT_RECORDING))
     config.setdefault("sensors", deepcopy(DEFAULT_SENSORS))
     config.setdefault("estimation", deepcopy(DEFAULT_ESTIMATION))
@@ -217,14 +240,18 @@ def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
         config["logging"]["run_name"] = run_name
     # Resolve after every override, including each independent batch grid point.
     sim = config.get("simulation")
+    vehicle = config.get("vehicle")
+    launch = vehicle.get("launch") if isinstance(vehicle, dict) else None
+    spin = launch.get("spin_up_s") if isinstance(launch, dict) else None
+    effects = config.get("effects")
+    wind = effects.get("wind") if isinstance(effects, dict) else None
+    if isinstance(wind, dict) and "start_time_s" in wind and wind["start_time_s"] is None:
+        wind["start_time_s"] = spin
     if isinstance(sim, dict) and "duration_s" in sim and sim["duration_s"] is None:
         _, params = TRAJECTORIES.parse(config.get("trajectory"), "trajectory")
         if not isinstance(params, FlightParams):
             raise ConfigurationError("simulation.duration_s: null requires a flight trajectory")
         _number(sim.get("dt"), "simulation.dt", positive=True)
-        launch = config.get("vehicle")
-        launch = launch.get("launch") if isinstance(launch, dict) else None
-        spin = launch.get("spin_up_s") if isinstance(launch, dict) else None
         _number(spin, "vehicle.launch.spin_up_s", nonnegative=True)
         completion = config.get("completion")
         hold = 0.0 if completion is None else parse_params(CompletionParams, completion, "completion").max_hold_time_s
@@ -234,8 +261,6 @@ def resolve_config(tree: dict, overrides=(), *, run_name: str) -> dict:
     validate_config(config)
     if config["estimation"]["mode"] == "truth":
         config["estimation"]["kind"] = None
-    if "kind" not in config["controller"]:
-        config["controller"]["kind"] = normalize_controller(config["controller"])["kind"]
     if "uncertainty" in config:
         apply_switches(config)
         validate_config(config)

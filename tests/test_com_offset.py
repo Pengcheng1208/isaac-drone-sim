@@ -6,7 +6,7 @@ from support.synthetic import SyntheticBackend, run_simulation
 from test_cape import DIRECT, OUTER
 
 from isaac_drone.a_infrastructure.config import (
-    EXPERIMENT_CONFIG,
+    DEFAULT_CONFIG,
     ConfigurationError,
     load_config,
     load_yaml_tree,
@@ -17,21 +17,21 @@ from isaac_drone.c_flight_control.controllers import normalize_controller
 from isaac_drone.d_simulation.vehicle.parameters import nominal_allocation
 from isaac_drone.f_data.evaluation.catalog import CARD_FILE, settings_line
 
-EXAMPLE = EXPERIMENT_CONFIG.with_name("helix_com.yaml")
+EXAMPLE = DEFAULT_CONFIG.with_name("helix_com.yaml")
 MASTER = "uncertainty.enabled=true"
 SWITCH = "uncertainty.model.center_of_mass=true"
 OFFSET = "model_mismatch.com_offset_b_m=[0.02,-0.01,0.03]"
 
 
 def test_offset_needs_both_switches_and_preserves_legacy_configs():
-    tree = load_yaml_tree(EXPERIMENT_CONFIG)
+    tree = load_yaml_tree(DEFAULT_CONFIG)
     for options in ([], [MASTER], [SWITCH]):
         cfg = resolve_config(tree, [*options, OFFSET], run_name="off")
         assert cfg["model_mismatch"]["com_offset_b_m"] == [0, 0, 0]
         assert "CoM offset" not in settings_line(cfg)
     cfg = resolve_config(tree, [MASTER, SWITCH, OFFSET], run_name="on")
     assert cfg["model_mismatch"]["com_offset_b_m"] == [0.02, -0.01, 0.03]
-    assert tree == load_yaml_tree(EXPERIMENT_CONFIG)
+    assert tree == load_yaml_tree(DEFAULT_CONFIG)
     del tree["model_mismatch"]["com_offset_b_m"], tree["uncertainty"]["model"]["center_of_mass"]
     assert resolve_config(tree, run_name="legacy")["model_mismatch"]["com_offset_b_m"] == [0, 0, 0]
 
@@ -39,12 +39,12 @@ def test_offset_needs_both_switches_and_preserves_legacy_configs():
 @pytest.mark.parametrize("value", ["null", "0", "[1,2]", "[1,2,3,4]", "[0,.nan,0]", "[true,0,0]", "['0',0,0]"])
 def test_invalid_offset_rejected_even_with_disabled_switch(value):
     with pytest.raises(ConfigurationError, match="com_offset_b_m"):
-        load_config(EXPERIMENT_CONFIG, [f"model_mismatch.com_offset_b_m={value}"])
+        load_config(DEFAULT_CONFIG, [f"model_mismatch.com_offset_b_m={value}"])
 
 
 @pytest.mark.parametrize("section", OUTER + DIRECT, ids=lambda s: normalize_controller(s)["kind"])
 def test_controller_and_allocator_share_assumed_center_while_plant_keeps_actual_geometry(section):
-    tree = load_yaml_tree(EXPERIMENT_CONFIG)
+    tree = load_yaml_tree(DEFAULT_CONFIG)
     tree["controller"] = section
     cfg = resolve_config(tree, [MASTER, SWITCH, OFFSET], run_name="offset")
     plant = SyntheticBackend(cfg)
@@ -75,7 +75,7 @@ def test_controller_and_allocator_share_assumed_center_while_plant_keeps_actual_
 
 
 def test_vertical_shift_and_reaction_torque_ratio_do_not_couple_into_other_axes():
-    cfg = load_config(EXPERIMENT_CONFIG)
+    cfg = load_config(DEFAULT_CONFIG)
     matrix = SyntheticBackend(cfg).allocation_matrix_b
     mismatch = dict(cfg["model_mismatch"], com_offset_b_m=[0, 0, -0.04])
     np.testing.assert_array_equal(nominal_allocation(matrix, mismatch), matrix)
@@ -99,7 +99,7 @@ def test_helix_screening_and_metadata_use_shifted_model():
 
 
 def test_run_card_shows_body_offset_in_metres(tmp_path):
-    config = load_config(EXPERIMENT_CONFIG, [MASTER, SWITCH, OFFSET, "simulation.duration_s=0.05"])
+    config = load_config(DEFAULT_CONFIG, [MASTER, SWITCH, OFFSET, "simulation.duration_s=0.05"])
     assert "CoM offset (0.02, -0.01, 0.03) m" in settings_line(config)
     run = run_simulation(config, figures=False, log_root=tmp_path)
     card = (run.run_dir / CARD_FILE).read_text()

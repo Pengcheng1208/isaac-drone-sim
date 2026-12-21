@@ -34,6 +34,9 @@ def test_settings_line_lists_only_departures_from_an_ideal_plant():
         DEFAULT_CONFIG,
         overrides=[
             "model_mismatch.mass_ratio=1.0",
+            "uncertainty.enabled=true",
+            "uncertainty.model.inertia_x=true",
+            "uncertainty.model.thrust_coefficient=true",
             "model_mismatch.inertia_ratio=[1.1, 1.0, 1.0]",
             "model_mismatch.thrust_coefficient_ratio=0.9",
             "vehicle.rotor_inertia_kg_m2=3.5e-5",
@@ -99,7 +102,12 @@ def old_style_run(tmp_path, source):
     shutil.copytree(source, old)
     metadata = json.loads((old / "metadata.json").read_text())
     del metadata["provenance"]["started_utc"]
-    metadata["provenance"]["argv"] = ["/repo/isaac_drone/__main__.py", "run", "--config", "configs/helix_moderate.yaml"]
+    metadata["provenance"]["argv"] = [
+        "/repo/isaac_drone/__main__.py",
+        "run",
+        "--config",
+        "configs/04_experiments/helix_moderate.yaml",
+    ]
     (old / "metadata.json").write_text(json.dumps(metadata))
     config = json.loads((old / "config.json").read_text())
     del config["logging"]["run_name"]
@@ -117,7 +125,7 @@ def test_runs_table_describes_new_and_old_runs_oldest_first(tmp_path):
     assert rows[0]["started"] == "10-14 20:07" and rows[0]["config"] == "helix_moderate"
     assert rows[1] == {
         **rows[1],
-        "config": "arl_robot_1",
+        "config": "default",
         "backend": "synth",
         "video": "-",
         "settings": "ideal (no disturbance, no model mismatch)",
@@ -144,7 +152,7 @@ def test_cli_lists_filters_and_writes_cards(tmp_path, capsys):
     assert main(["runs", "--runs-dir", str(tmp_path)]) == 0
     out = capsys.readouterr().out.splitlines()
     assert len(out) == 3 and out[1].endswith(first.name) and out[2].endswith(second.name)
-    assert main(["runs", "--runs-dir", str(tmp_path), "--config", "configs/helix.yaml"]) == 0
+    assert main(["runs", "--runs-dir", str(tmp_path), "--config", "configs/04_experiments/helix.yaml"]) == 0
     filtered = capsys.readouterr().out.splitlines()
     assert len(filtered) == 2 and filtered[1].endswith(second.name)
     assert main(["runs", "--runs-dir", str(tmp_path), "--last", "1", "--write-cards"]) == 0

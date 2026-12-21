@@ -1,4 +1,4 @@
-# Relative to this file. Each variable uses the same dotted key as --set.
+# 此增益扫描固定比较两组 Kp。CAPE 的 PID 基准则直接继承共享默认值。
 base: default.yaml
 variables:
   controller.position_kp:
